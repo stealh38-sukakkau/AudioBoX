@@ -1,98 +1,80 @@
-# AudioBox 🎧
+# AudioBoX 🎧
 
 **A modern Android music player built with Kotlin and Jetpack Compose.**
 
-AudioBox is an Android music player project focused on a clean, modern listening experience, with a user interface inspired by Apple Music.
+AudioBoX is an open-source Android music player focused on a clean, modern listening experience inspired by Apple Music—supporting online discovery, YouTube Music playback, local files, and Jellyfin servers.
 
-> **Current version:** v1.0.1  
-> **Status:** Release
+> **Current version:** v2.0.0  
+> **Requires:** Android 8.0+ (`minSdk 26`)  
+> **License:** GNU GPL-3.0
 
 ## ✨ Features
 
-- 🎵 Music playback interface built with Jetpack Compose.
-- 🎨 Modern UI inspired by Apple Music.
-- 📝 Lyrics integration.
-- 🖥️ Jellyfin integration for music and media access.
-- 📱 Native Android application.
-- 📦 Signed APK available for installation.
-
-*Feature availability may vary as development continues.*
+- 🎵 **YouTube Music playback** with improved audio matching and source selection.
+- 🔎 **Online discovery** powered by iTunes catalog metadata (Top Songs, Top Albums, genre charts, artist & album pages).
+- 📚 **Online Library** — save favorites, create playlists, and import public or unlisted YouTube playlists.
+- 📻 **Music for You & Radio autoplay** for continuous listening.
+- 📝 **Synchronized lyrics** with LRCLIB lookup and fallback handling.
+- 🖥️ **Local & Jellyfin support** for your own music libraries.
+- 🎨 **Apple Music-inspired UI** with artwork-driven themes, updated Mini Player, rounded progress bar, and honest codec/bitrate display.
+- 📦 **Queue & cache controls** with separate priority and base queues.
 
 ## 🛠️ Tech Stack
 
 - **Language:** Kotlin
 - **UI Framework:** Jetpack Compose
-- **Platform:** Android
+- **Playback:** AndroidX Media3
+- **Storage:** Room Database
+- **Platform:** Android 8.0+ (API 26+)
 - **IDE:** Android Studio
 
 ## 📥 Installation
 
 1. Open the [Releases](https://github.com/stealh38-sukakkau/AudioBoX/releases) page.
 2. Download the latest `app-release.apk`.
-3. Open the downloaded APK on your Android device.
-4. Follow Android's installation prompts.
-5. Launch AudioBox.
+3. Open the downloaded APK on your Android device and follow the installation prompts.
+4. Launch AudioBoX.
 
-If Android asks for permission to install apps from your browser or file manager, allow it only for the app you are using to install AudioBox.
+If Android asks for permission to install apps from your browser or file manager, allow it only for the app you are using to install AudioBoX.
 
 ### ⚠️ Google Play Protect Notice
 
-When installing AudioBox, Google Play Protect may display a warning or block the installation because the APK is distributed outside Google Play.
-
-This warning does not necessarily mean that the app contains malware. However, it is not proof that the APK is safe either.
-
-**Before proceeding:**
-- Make sure you downloaded `app-release.apk` from the official [AudioBox GitHub Releases](https://github.com/stealh38-sukakkau/AudioBoX/releases) page.
-- Review the source code if you are comfortable doing so.
-- Only proceed if you trust the source and understand the warning.
-
-If Android offers an option to continue, follow the on-screen instructions only after reviewing the warning. If Play Protect explicitly blocks the installation, do not bypass the block unless the APK has been independently verified as safe.
-
-Your device's security is important. 🎧
-
-- 
-
-These issues may be addressed in future updates.
+Because AudioBoX is distributed outside Google Play, Play Protect may display a warning when installing the APK. Always make sure you downloaded `app-release.apk` directly from the official [AudioBoX GitHub Releases](https://github.com/stealh38-sukakkau/AudioBoX/releases) page, and feel free to inspect the source code before installing.
 
 ## 🗺️ Roadmap
 
-Planned areas of development include:
-
-- Improving playback state persistence.
-- Refining the Now Playing experience.
-- UI/UX improvements.
-- Additional music playback integrations.
-- Further stability improvements and bug fixes.
+- In-app update checker via GitHub Releases.
+- Optional additional audio sources.
+- Continued UI/UX, playback, and stability improvements.
 
 *The roadmap is subject to change.*
 
 ## 🚀 Development
 
-To explore or build AudioBox locally:
+To build AudioBoX locally:
 
 1. Clone this repository:
 
    ```bash
-   git clone https://github.com/stealh38-sukakkau/AudioBoX.git
+   git clone [https://github.com/stealh38-sukakkau/AudioBoX.git](https://github.com/stealh38-sukakkau/AudioBoX.git)
    ```
 
 2. Open the project in Android Studio.
-3. Allow Gradle to sync.
-4. Connect an Android device or configure an emulator.
-5. Build and run the application.
+3. Let Gradle sync.
+4. Connect an Android device or start an emulator, then run the app.
 
-Build requirements may depend on the project's current Gradle and Android SDK configuration.
+## ⚠️ Disclaimer
+
+AudioBoX is an unofficial music client and is **not** affiliated with, endorsed by, or sponsored by YouTube, Google, Apple, or Jellyfin.
 
 ## 📄 License
 
-No license has been specified yet. All rights are reserved by the copyright holder unless a license is added to this repository.
+This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the `LICENSE` file in this repository for details.
 
 ## 👨‍💻 Author
 
-Developed as an independent Android application project.
+Developed as an independent open-source Android project.
 
----
-**Made With kotlin, Codex, Antigravity and 
-Love**
+**Made with Kotlin, Codex, Antigravity, and Love**
 
-**AudioBox — Your music, your experience.** 🎧
+**AudioBoX — Your music, your experience.** 🎧
