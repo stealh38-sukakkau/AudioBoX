@@ -276,7 +276,7 @@ class JellyfinApiClient(private val deviceId: String) {
         startIndex: Int = 0,
         limit: Int = 100
     ): Result<List<Album>> = withContext(Dispatchers.IO) {
-        val endpoint = "${session.serverUrl}/Users/${session.userId}/Items?IncludeItemTypes=MusicAlbum&Recursive=true&SortBy=SortName&SortOrder=Ascending&StartIndex=$startIndex&Limit=$limit"
+        val endpoint = "${session.serverUrl}/Users/${session.userId}/Items?IncludeItemTypes=MusicAlbum&Recursive=true&SortBy=SortName&SortOrder=Ascending&StartIndex=$startIndex&Limit=$limit&Fields=ProductionYear"
 
         try {
             val json = getJsonObject(endpoint, session.accessToken)
@@ -289,6 +289,7 @@ class JellyfinApiClient(private val deviceId: String) {
                 val title = item.optString("Name", "Unknown Album")
                 val artist = item.optString("AlbumArtist", "Various Artists")
                 val trackCount = item.optInt("ChildCount", 0)
+                val releaseYear = item.optInt("ProductionYear", 0).takeIf { it > 0 }
                 val artworkUrl = "${session.serverUrl}/Items/$itemId/Images/Primary?maxWidth=600&quality=90"
 
                 albums.add(
@@ -297,7 +298,8 @@ class JellyfinApiClient(private val deviceId: String) {
                         title = title,
                         artist = artist,
                         trackCount = trackCount,
-                        artworkUrl = artworkUrl
+                        artworkUrl = artworkUrl,
+                        releaseYear = releaseYear
                     )
                 )
             }

@@ -124,7 +124,8 @@ class LocalMediaScanner(
                             mimeType = mimeType,
                             dateAddedSec = dateAddedSec,
                             folderPath = folderPath,
-                            albumId = albumId
+                            albumId = albumId,
+                            filePath = filePath
                         )
                     )
                 }

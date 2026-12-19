@@ -35,9 +35,7 @@ class MusicRepositoryImpl(
             userPreferences?.minimumSizeMiB?.value ?: AudioFileSizeFilter.DEFAULT_MINIMUM_MIB
         )
     } }
-    private val dummySongs = DummyMusicDataSource.songs
-
-    private val _songsFlow = MutableStateFlow(if (scanner == null) dummySongs else emptyList())
+    private val _songsFlow = MutableStateFlow<List<Song>>(emptyList())
 
     override fun getAllSongs(): Flow<List<Song>> = _songsFlow.asStateFlow()
 
@@ -61,9 +59,8 @@ class MusicRepositoryImpl(
 
     override suspend fun refreshLocalMedia(): List<Song> {
         val localSongs = scanner?.scanLocalSongs() ?: emptyList()
-        val combined = if (scanner == null) dummySongs else localSongs
-        _songsFlow.value = combined
-        return combined
+        _songsFlow.value = localSongs
+        return localSongs
     }
 
     override fun getAlbums(): List<Album> {

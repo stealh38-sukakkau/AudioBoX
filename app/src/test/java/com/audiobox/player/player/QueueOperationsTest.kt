@@ -43,6 +43,42 @@ class QueueOperationsTest {
     }
 
     @Test
+    fun priorityInsertionKeepsFifoItemsBeforeTheBaseQueue() {
+        assertEquals(1, QueueOperations.priorityInsertionIndex(currentIndex = 0, priorityIndices = emptyList()))
+        assertEquals(3, QueueOperations.priorityInsertionIndex(currentIndex = 0, priorityIndices = listOf(1, 2)))
+        assertEquals(0, QueueOperations.priorityInsertionIndex(currentIndex = -1, priorityIndices = emptyList()))
+        assertEquals(2, QueueOperations.priorityInsertionIndex(currentIndex = -1, priorityIndices = listOf(0, 1)))
+
+        val base = listOf("A", "B", "C", "D")
+        val afterX = base.toMutableList().apply { add(1, "X") }
+        val afterYIndex = QueueOperations.priorityInsertionIndex(currentIndex = 0, priorityIndices = listOf(1))
+        afterX.add(afterYIndex, "Y")
+        assertEquals(listOf("A", "X", "Y", "B", "C", "D"), afterX)
+    }
+
+    @Test
+    fun repeatedPriorityTrackIsNotAddedTwiceButBaseItemsRemainIndependent() {
+        val priority = listOf("track-x", "track-y")
+
+        assertEquals(priority, QueueOperations.appendPriorityIfAbsent(priority, "track-y", { it }))
+        assertEquals(listOf("track-x", "track-y", "track-z"), QueueOperations.appendPriorityIfAbsent(priority, "track-z", { it }))
+    }
+
+    @Test
+    fun queueLayersKeepPriorityAheadAndMoveConsumedItemsIntoBaseHistory() {
+        data class Entry(val title: String, val priorityId: String? = null)
+        val queue = listOf(Entry("X", "x"), Entry("Y", "y"), Entry("B"), Entry("C"))
+
+        val initial = QueueOperations.splitUpcoming(queue, Entry::priorityId, emptySet())
+        assertEquals(listOf("X", "Y"), initial.priority.map(Entry::title))
+        assertEquals(listOf("B", "C"), initial.base.map(Entry::title))
+
+        val afterXPlayed = QueueOperations.splitUpcoming(queue.drop(1), Entry::priorityId, setOf("x"))
+        assertEquals(listOf("Y"), afterXPlayed.priority.map(Entry::title))
+        assertEquals(listOf("B", "C"), afterXPlayed.base.map(Entry::title))
+    }
+
+    @Test
     fun jellyfinSelectionQueuesAllAvailableJellyfinTracksInCatalogOrder() {
         val local = Track("local-1", "LOCAL")
         val first = Track("jf-1", "JELLYFIN")

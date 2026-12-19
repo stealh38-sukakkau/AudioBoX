@@ -116,7 +116,7 @@ fun LyricsView(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = "Lyrics Unavailable",
+                    text = "Lirik tidak tersedia",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = Color.White.copy(alpha = 0.85f),
@@ -278,7 +278,7 @@ fun LyricsView(
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Lyrics not available for this song",
+                text = "Lirik tidak tersedia",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White.copy(alpha = 0.6f),
@@ -286,7 +286,7 @@ fun LyricsView(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "No matched lyrics found on LRCLIB.",
+                text = "Lirik tidak tersedia",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted,
                 textAlign = TextAlign.Center

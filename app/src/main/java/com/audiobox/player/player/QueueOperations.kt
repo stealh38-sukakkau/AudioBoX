@@ -4,6 +4,7 @@ package com.audiobox.player.player
 internal object QueueOperations {
     data class Insertion<T>(val items: List<T>, val index: Int)
     data class Selection<T>(val items: List<T>, val index: Int)
+    data class Layers<T>(val priority: List<T>, val base: List<T>)
 
     fun shouldInitializeLibraryQueue(mediaItemCount: Int): Boolean = mediaItemCount == 0
 
@@ -29,4 +30,32 @@ internal object QueueOperations {
 
     fun <T> append(items: List<T>, item: T): Insertion<T> =
         Insertion(items + item, items.size)
+
+    /** Keeps a new priority item after the current item and any priority items already waiting. */
+    fun priorityInsertionIndex(currentIndex: Int, priorityIndices: List<Int>): Int {
+        val firstUpcomingIndex = (currentIndex + 1).coerceAtLeast(0)
+        return priorityIndices
+            .filter { it >= firstUpcomingIndex }
+            .maxOrNull()
+            ?.plus(1)
+            ?: firstUpcomingIndex
+    }
+
+    /** Prevents repeated Add to Queue callbacks from duplicating a pending track. */
+    fun <T, K> appendPriorityIfAbsent(items: List<T>, item: T, identityOf: (T) -> K): List<T> =
+        if (items.any { identityOf(it) == identityOf(item) }) items else items + item
+
+    fun <T> splitUpcoming(
+        items: List<T>,
+        priorityIdOf: (T) -> String?,
+        consumedPriorityIds: Set<String>
+    ): Layers<T> {
+        val priority = mutableListOf<T>()
+        val base = mutableListOf<T>()
+        items.forEach { item ->
+            val priorityId = priorityIdOf(item)
+            if (priorityId != null && priorityId !in consumedPriorityIds) priority += item else base += item
+        }
+        return Layers(priority, base)
+    }
 }

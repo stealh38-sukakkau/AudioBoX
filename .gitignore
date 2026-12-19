@@ -17,3 +17,8 @@ app/build
 
 .idea/
 .kotlin/
+
+app/release/
+*.jks
+*.keystore
+keystore.properties

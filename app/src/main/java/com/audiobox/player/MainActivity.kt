@@ -16,6 +16,8 @@ import com.audiobox.player.data.MusicRepositoryImpl
 import com.audiobox.player.data.UserPreferences
 import com.audiobox.player.ui.theme.AudioboxTheme
 import com.audiobox.player.ui.viewmodel.NowPlayingViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
     private var playbackViewModel: NowPlayingViewModel? = null
@@ -44,6 +46,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val preferences = UserPreferences(applicationContext)
+        com.audiobox.player.data.AppCaches.configureArtwork(applicationContext, preferences.artworkCacheLimitMb.value)
+        com.audiobox.player.data.sources.TrackMatcher.durationToleranceMs = preferences.trackMatchToleranceSec.value * 1000L
         val repository = MusicRepositoryImpl(applicationContext, preferences)
         val viewModel = ViewModelProvider(
             this,
@@ -59,7 +63,16 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val themeChoice by viewModel.preferences.theme.collectAsStateWithLifecycle()
-            AudioboxTheme(themeChoice) {
+            val dynamicColors by viewModel.preferences.dynamicColors.collectAsStateWithLifecycle()
+            val artworkUrl by viewModel.uiState
+                .map { it.currentSong?.artworkUrl }
+                .distinctUntilChanged()
+                .collectAsStateWithLifecycle(initialValue = viewModel.uiState.value.currentSong?.artworkUrl)
+            AudioboxTheme(
+                choice = themeChoice,
+                dynamicColors = dynamicColors,
+                artworkUrl = artworkUrl
+            ) {
                 AudioboxApp(viewModel = viewModel)
             }
         }

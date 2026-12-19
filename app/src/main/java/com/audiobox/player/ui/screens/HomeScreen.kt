@@ -3,14 +3,12 @@ package com.audiobox.player.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,12 +31,13 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +50,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.audiobox.player.data.db.RecentlyPlayedTrack
+import com.audiobox.player.data.db.toSong
+import com.audiobox.player.data.catalog.ITunesCatalogTrack
+import com.audiobox.player.data.catalog.ITunesCatalogAlbum
+import com.audiobox.player.data.catalog.ITunesMusicGenre
 import com.audiobox.player.ui.components.jellyfinArtworkRequest
 import com.audiobox.player.model.Album
 import com.audiobox.player.model.AudioOutputState
@@ -68,20 +72,54 @@ import com.audiobox.player.ui.theme.TextSecondary
 @Composable
 fun HomeScreen(
     allSongs: List<Song>,
-    albums: List<Album>,
     favoriteSongIds: Set<String>,
     audioOutputState: AudioOutputState,
     currentSongId: String?,
     isPlaying: Boolean,
+    recentlyPlayedTracks: List<RecentlyPlayedTrack> = emptyList(),
+    recommendedSongs: List<Song> = emptyList(),
+    selectedGenre: ITunesMusicGenre = ITunesMusicGenre.HOME_GENRES.first(),
+    genreTracks: List<ITunesCatalogTrack> = emptyList(),
+    isGenreLoading: Boolean = false,
+    genreError: String? = null,
+    topSongs: List<ITunesCatalogTrack> = emptyList(),
+    topAlbums: List<ITunesCatalogAlbum> = emptyList(),
+    isCatalogLoading: Boolean = false,
+    catalogError: String? = null,
+    onArtistClick: (Long?, String) -> Unit = { _, _ -> },
+    onRetryCatalog: () -> Unit = {},
     onSongClick: (Song) -> Unit,
+    onRecentlyPlayedClick: (Song) -> Unit = onSongClick,
+    onGenreSelect: (ITunesMusicGenre) -> Unit = {},
+    onRetryGenre: () -> Unit = {},
     onAlbumClick: (Album) -> Unit,
     onOpenAudioSettings: () -> Unit,
     onNavigateToLibrary: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val featuredSong = allSongs.firstOrNull()
-    val favoriteSongs = allSongs.filter { favoriteSongIds.contains(it.id) }
     val recentlyAddedSongs = allSongs.sortedByDescending { it.dateAddedSec }.take(8)
+    val lastPlayedTrack = recentlyPlayedTracks.firstOrNull()
+    val recentFeaturedSong = lastPlayedTrack?.let { track ->
+        allSongs.firstOrNull { it.trackIdentity.stableKey == track.stableKey } ?: track.toSong()
+    } ?: recentlyAddedSongs.firstOrNull()
+
+    val selectedGenreSongs = if (selectedGenre.id == null) emptyList() else genreTracks.map { it.song }
+    val forYouSongs = if (selectedGenre.id == null) recommendedSongs else selectedGenreSongs
+    val featuredSong = forYouSongs.firstOrNull()
+        ?: selectedGenreSongs.firstOrNull()
+        ?: recentFeaturedSong
+        ?: topSongs.firstOrNull()?.song
+    val showMoreForYou = remember(selectedGenre) { mutableStateOf(false) }
+    val expandedSongs = if (selectedGenre.id == null) recommendedSongs else selectedGenreSongs
+    val visibleTopSongs = if (selectedGenre.id == null) topSongs else genreTracks
+
+    val favoriteSongs = allSongs.filter { favoriteSongIds.contains(it.id) }
+
+    val recentSongs = remember(recentlyPlayedTracks, allSongs) {
+        recentlyPlayedTracks.take(10).map { track ->
+            allSongs.firstOrNull { it.trackIdentity.stableKey == track.stableKey } ?: track.toSong()
+        }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -144,293 +182,103 @@ fun HomeScreen(
             }
         }
 
-        // ─── 1. Featured Top Pick Card ──────────────────────────────────────
-        if (featuredSong != null) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(DarkSurfaceElevated)
-                        .border(1.dp, DarkCardBorder, RoundedCornerShape(18.dp))
-                        .clickable { onSongClick(featuredSong) }
-                ) {
-                    if (featuredSong.artworkUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = jellyfinArtworkRequest(featuredSong.artworkUrl),
-                            contentDescription = featuredSong.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(210.dp)
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(210.dp)
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(
-                                            AudioboxAccent.copy(alpha = 0.45f),
-                                            Color(0xFF1C1C1E)
-                                        )
-                                    )
-                                )
-                        )
-                    }
-
-                    // Dark gradient scrim overlay
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(210.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Black.copy(alpha = 0.2f),
-                                        Color.Black.copy(alpha = 0.45f),
-                                        Color.Black.copy(alpha = 0.90f)
-                                    )
-                                )
-                            )
-                    )
-
-                    // Content on top of Scrim
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(210.dp)
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
+        item {
+            Spacer(Modifier.height(4.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(ITunesMusicGenre.HOME_GENRES, key = { it.id ?: "all" }) { genre ->
+                    val selected = genre == selectedGenre
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (selected) AudioboxAccent.copy(alpha = 0.18f) else DarkSurfaceElevated,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) AudioboxAccent else DarkCardBorder),
+                        modifier = Modifier.clickable { onGenreSelect(genre) }
                     ) {
                         Text(
-                            text = "FEATURED TRACK",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = AudioboxAccent,
-                            letterSpacing = 1.sp
+                            text = genre.name,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) AudioboxAccent else TextPrimary,
+                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp)
                         )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = featuredSong.title,
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "${featuredSong.artist} • ${featuredSong.album}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White.copy(alpha = 0.75f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+        item {
+            MusicForYouSection(
+                song = featuredSong,
+                songs = expandedSongs,
+                expanded = showMoreForYou.value,
+                isGenreLoading = isGenreLoading && selectedGenre.id != null,
+                genreError = genreError,
+                onRetryGenre = onRetryGenre,
+                onToggleMore = { showMoreForYou.value = !showMoreForYou.value },
+                onSongClick = { song ->
+                    if (song.trackIdentity.stableKey == lastPlayedTrack?.stableKey) onRecentlyPlayedClick(song) else onSongClick(song)
+                },
+                onArtistClick = onArtistClick
+            )
+        }
 
-                            // Large Coral Play Button
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .shadow(8.dp, CircleShape)
-                                    .clip(CircleShape)
-                                    .background(AudioboxAccent),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = "Play",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
+        // Personal listening history leads the discovery catalog.
+        if (recentSongs.isNotEmpty()) {
+            item {
+                HomeSectionHeader("Recently Played", "See All", onNavigateToLibrary)
+                Spacer(Modifier.height(10.dp))
+                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(recentSongs.take(8), key = { "recent_top_${it.id}" }) { song ->
+            Column(Modifier.width(116.dp).clickable { onRecentlyPlayedClick(song) }) {
+                            AsyncImage(model = jellyfinArtworkRequest(song.artworkUrl), contentDescription = song.title,
+                                contentScale = ContentScale.Crop, modifier = Modifier.size(116.dp).clip(RoundedCornerShape(13.dp)).background(DarkSurfaceElevated))
+                            Text(song.title, color = TextPrimary, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+                        Text(song.artist, color = TextMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable { onArtistClick(null, song.artist) })
                         }
                     }
                 }
             }
         }
 
-        // ─── 2. Recently Played Carousel ────────────────────────────────────
-        if (allSongs.isNotEmpty()) {
-            item {
-                Spacer(modifier = Modifier.height(18.dp))
-                HomeSectionHeader(
-                    title = "Recently Played",
-                    actionText = "See All",
-                    onActionClick = onNavigateToLibrary
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    items(allSongs.take(10), key = { "recent_${it.id}" }) { song ->
-                        val isCurrent = song.id == currentSongId
-
-                        Column(
-                            modifier = Modifier
-                                .width(135.dp)
-                                .clickable { onSongClick(song) }
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(135.dp)
-                                    .shadow(8.dp, RoundedCornerShape(12.dp))
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .border(
-                                        width = if (isCurrent) 1.5.dp else 1.dp,
-                                        color = if (isCurrent) AudioboxAccent else DarkCardBorder,
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                                    .background(DarkSurfaceElevated)
-                            ) {
-                                if (song.artworkUrl.isNotBlank()) {
-                                    AsyncImage(
-                                        model = jellyfinArtworkRequest(song.artworkUrl),
-                                        contentDescription = song.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(AudioboxAccent.copy(alpha = 0.25f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.MusicNote,
-                                            contentDescription = null,
-                                            tint = AudioboxAccent,
-                                            modifier = Modifier.size(40.dp)
-                                        )
-                                    }
-                                }
-
-                                if (isCurrent && isPlaying) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .padding(6.dp)
-                                            .size(26.dp)
-                                            .clip(CircleShape)
-                                            .background(AudioboxAccent),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.GraphicEq,
-                                            contentDescription = "Playing",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = song.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isCurrent) AudioboxAccent else TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = song.artist,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+        val isActiveGenre = selectedGenre.id != null
+        if (isGenreLoading && isActiveGenre && genreTracks.isEmpty()) item { CatalogShimmerRow("Top ${selectedGenre.name}") }
+        else if (visibleTopSongs.isNotEmpty()) item {
+            Spacer(Modifier.height(12.dp))
+            HomeSectionHeader(if (isActiveGenre) "Top ${selectedGenre.name}" else "Top Songs", "iTunes", {})
+            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(visibleTopSongs.take(12), key = { "itunes_song_${it.song.itunesTrackId}" }) { entry ->
+                    Column(Modifier.width(148.dp).clickable { onSongClick(entry.song) }) {
+                        AsyncImage(entry.song.artworkUrl, entry.song.title, Modifier.size(148.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+                        Text(entry.song.title, color = TextPrimary, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                        Text(entry.song.artist, color = TextMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable { onArtistClick(entry.artistId, entry.song.artist) })
                     }
                 }
             }
         }
-
-        // ─── 3. Albums Section ──────────────────────────────────────────────
-        if (albums.isNotEmpty()) {
-            item {
-                Spacer(modifier = Modifier.height(24.dp))
-                HomeSectionHeader(
-                    title = "Recent Albums",
-                    actionText = "Library",
-                    onActionClick = onNavigateToLibrary
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    items(albums.take(8), key = { "home_album_${it.id}" }) { album ->
-                        Column(
-                            modifier = Modifier
-                                .width(140.dp)
-                                .clickable { onAlbumClick(album) }
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(140.dp)
-                                    .shadow(8.dp, RoundedCornerShape(12.dp))
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .border(1.dp, DarkCardBorder, RoundedCornerShape(12.dp))
-                                    .background(DarkSurfaceElevated)
-                            ) {
-                                if (album.artworkUrl.isNotBlank()) {
-                                    AsyncImage(
-                                        model = jellyfinArtworkRequest(album.artworkUrl),
-                                        contentDescription = album.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(AudioboxAccent.copy(alpha = 0.2f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Album,
-                                            contentDescription = null,
-                                            tint = AudioboxAccent,
-                                            modifier = Modifier.size(44.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = album.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${album.artist} • ${album.trackCount} tracks",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+        if (isCatalogLoading && topAlbums.isEmpty()) item { CatalogShimmerRow("Top Albums") }
+        else if (topAlbums.isNotEmpty()) item {
+            Spacer(Modifier.height(18.dp))
+            HomeSectionHeader("Top Albums", "iTunes", {})
+            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(topAlbums.take(12), key = { "itunes_album_${it.album.id}" }) { entry ->
+                    Column(Modifier.width(148.dp).clickable { onAlbumClick(entry.album) }) {
+                        AsyncImage(entry.album.artworkUrl, entry.album.title, Modifier.size(148.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+                        Text(entry.album.title, color = TextPrimary, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                        Text(entry.album.artist, color = TextMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable { onArtistClick(entry.artistId, entry.album.artist) })
                     }
                 }
+            }
+        }
+        if ((catalogError != null && topSongs.isEmpty() && topAlbums.isEmpty() && !isCatalogLoading) || (genreError != null && isActiveGenre)) item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (isActiveGenre) genreError ?: "" else catalogError ?: "", color = TextMuted, modifier = Modifier.weight(1f))
+                TextButton(onClick = if (isActiveGenre) onRetryGenre else onRetryCatalog) { Text("Retry") }
             }
         }
 
@@ -518,6 +366,95 @@ fun HomeScreen(
                                     .size(20.dp)
                                     .padding(end = 4.dp)
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicForYouSection(
+    song: Song?,
+    songs: List<Song>,
+    expanded: Boolean,
+    isGenreLoading: Boolean,
+    genreError: String?,
+    onRetryGenre: () -> Unit,
+    onToggleMore: () -> Unit,
+    onSongClick: (Song) -> Unit,
+    onArtistClick: (Long?, String) -> Unit
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Music for You", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = TextPrimary)
+            if (songs.size > 1) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = DarkSurfaceElevated,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                    modifier = Modifier.clickable(onClick = onToggleMore)
+                ) {
+                    Text(if (expanded) "Less" else "More", color = AudioboxAccent, style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        if (song != null) {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+                    .clip(RoundedCornerShape(18.dp)).background(DarkSurfaceElevated)
+                    .border(1.dp, DarkCardBorder, RoundedCornerShape(18.dp))
+                    .clickable { onSongClick(song) }
+            ) {
+                if (song.artworkUrl.isNotBlank()) {
+                    AsyncImage(model = jellyfinArtworkRequest(song.artworkUrl), contentDescription = song.title,
+                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(205.dp))
+                } else {
+                    Box(Modifier.fillMaxWidth().height(205.dp).background(Brush.linearGradient(listOf(AudioboxAccent.copy(alpha = 0.42f), Color(0xFF1C1C1E)))))
+                }
+                Box(Modifier.fillMaxWidth().height(205.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.12f), Color.Black.copy(alpha = 0.9f)))))
+                Column(Modifier.fillMaxWidth().height(205.dp).padding(17.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                    Text("TODAY'S PICK", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AudioboxAccent, letterSpacing = 1.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                        Column(Modifier.weight(1f)) {
+                            Text(song.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${song.artist} • ${song.album}", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.78f),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable { onArtistClick(null, song.artist) })
+                        }
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Play ${song.title}", tint = Color.White, modifier = Modifier.size(32.dp))
+                    }
+                }
+            }
+        } else if (isGenreLoading) {
+            CatalogShimmerRow("Loading picks")
+        }
+        if (!genreError.isNullOrBlank()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(genreError, color = TextMuted, modifier = Modifier.weight(1f))
+                TextButton(onClick = onRetryGenre) { Text("Retry") }
+            }
+        }
+        if (expanded && songs.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                songs.take(50).forEachIndexed { index, track ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(DarkSurfaceElevated)
+                            .clickable { onSongClick(track) }.padding(horizontal = 11.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("${index + 1}", color = TextMuted, modifier = Modifier.width(28.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(track.title, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(track.artist, color = TextMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

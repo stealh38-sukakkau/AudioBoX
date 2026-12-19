@@ -38,6 +38,9 @@ import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -102,6 +105,17 @@ import com.audiobox.player.ui.theme.TextSecondary
 
 @Composable
 fun LibraryScreen(
+    onlineFavorites: List<com.audiobox.player.data.db.OnlineFavoriteTrack> = emptyList(),
+    onlinePlaylists: List<com.audiobox.player.data.db.OnlinePlaylistPreview> = emptyList(),
+    onlineEntries: List<com.audiobox.player.data.db.OnlinePlaylistEntry> = emptyList(),
+    onOpenOnlinePlaylist: (Long) -> Unit = {},
+    onCreateOnlinePlaylist: (String) -> Unit = {},
+    onRemoveOnlineEntry: (Long, String) -> Unit = { _, _ -> },
+    onDeleteOnlinePlaylist: (Long) -> Unit = {},
+    onImportPlaylist: (String, (String?, Int) -> Unit) -> Unit = { _, done -> done("Import unavailable.", 0) },
+    onToggleOnlineFavorite: (Song) -> Unit = {},
+    onOnlineArtist: (Long?, String) -> Unit = { _, _ -> },
+    onPlayOnlineSongs: (List<Song>, Boolean) -> Unit = { _, _ -> },
     songs: List<Song>,
     albums: List<Album>,
     artists: List<Artist>,
@@ -144,6 +158,8 @@ fun LibraryScreen(
 ) {
     val context = LocalContext.current
     var showSortMenu by remember { mutableStateOf(false) }
+    var onlineSelected by remember { mutableStateOf(true) }
+    var onlinePlaylistId by remember { mutableStateOf<Long?>(null) }
 
     val openDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -305,81 +321,40 @@ fun LibraryScreen(
             }
         }
 
-        // ─── Music Source Segmented Control (Local vs Jellyfin) ─────────────
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(DarkSurfaceElevated)
-                .padding(3.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                .clip(RoundedCornerShape(18.dp)).background(DarkSurfaceElevated).padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            val isLocalSelected = musicSource == MusicSource.LOCAL
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (isLocalSelected) AudioboxAccent.copy(alpha = 0.2f) else Color.Transparent)
-                    .border(
-                        width = 1.dp,
-                        color = if (isLocalSelected) AudioboxAccent.copy(alpha = 0.5f) else Color.Transparent,
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                    .clickable { onSelectMusicSource(MusicSource.LOCAL) }
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Storage,
-                    contentDescription = null,
-                    tint = if (isLocalSelected) AudioboxAccent else TextMuted,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "On Device",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (isLocalSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isLocalSelected) TextPrimary else TextSecondary
-                )
-            }
-
-            val isJellyfinSelected = musicSource == MusicSource.JELLYFIN
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (isJellyfinSelected) AudioboxAccent.copy(alpha = 0.2f) else Color.Transparent)
-                    .border(
-                        width = 1.dp,
-                        color = if (isJellyfinSelected) AudioboxAccent.copy(alpha = 0.5f) else Color.Transparent,
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                    .clickable { onSelectMusicSource(MusicSource.JELLYFIN) }
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = if (isJellyfinConnected) Icons.Rounded.CloudDone else Icons.Rounded.Cloud,
-                    contentDescription = null,
-                    tint = if (isJellyfinSelected) AudioboxAccent else TextMuted,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Jellyfin Server",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (isJellyfinSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isJellyfinSelected) TextPrimary else TextSecondary
-                )
+            val tabs = listOf(
+                Triple("Online", Icons.Rounded.CloudQueue, onlineSelected),
+                Triple("Local", Icons.Rounded.PhoneAndroid, !onlineSelected && musicSource == MusicSource.LOCAL),
+                Triple("Jellyfin", Icons.Rounded.Dns, !onlineSelected && musicSource == MusicSource.JELLYFIN)
+            )
+            tabs.forEachIndexed { index, (label, icon, selected) ->
+                Row(
+                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(14.dp))
+                        .background(if (selected) AudioboxAccent.copy(alpha = .18f) else Color.Transparent)
+                        .clickable {
+                            onlineSelected = index == 0
+                            onlinePlaylistId = null
+                            when (index) {
+                                1 -> onSelectMusicSource(MusicSource.LOCAL)
+                                2 -> onSelectMusicSource(MusicSource.JELLYFIN)
+                            }
+                        }.padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(icon, null, Modifier.size(16.dp), tint = if (selected) AudioboxAccent else TextMuted)
+                    Spacer(Modifier.width(5.dp))
+                    Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected) TextPrimary else TextSecondary)
+                }
             }
         }
-
         // ─── Jellyfin Status or Local Permission Banner ─────────────────────
-        if (isJellyfin) {
+        if (isJellyfin && !onlineSelected) {
             if (isJellyfinConnected) {
                 // Jellyfin Connected Status Pill
                 Row(
@@ -497,7 +472,16 @@ fun LibraryScreen(
         }
 
         // ─── Disconnected Jellyfin Prompt ───────────────────────────────────
-        if (isJellyfin && !isJellyfinConnected) {
+        if (onlineSelected) {
+            OnlineLibraryContent(onlineFavorites, onlinePlaylists, onlineEntries, onlinePlaylistId,
+                onOpen = { id -> onlinePlaylistId = id; onOpenOnlinePlaylist(id) },
+                onBack = { onlinePlaylistId = null }, onCreate = onCreateOnlinePlaylist,
+                onRemove = onRemoveOnlineEntry, onUnlike = onToggleOnlineFavorite,
+                onDelete = onDeleteOnlinePlaylist,
+                onImport = onImportPlaylist,
+                onPlay = onSongClick, onPlayAll = onPlayOnlineSongs,
+                onPlayNext = onPlayNext, onAddToQueue = onAddToQueue, onArtist = onOnlineArtist)
+        } else if (isJellyfin && !isJellyfinConnected) {
             JellyfinDisconnectedCard(onConnectClick = onOpenJellyfinSettings)
         } else {
             // ─── Apple Music Scrollable Category Tabs ───────────────────────────
@@ -1206,7 +1190,7 @@ private fun JellyfinDisconnectedCard(
                 Icon(
                     imageVector = Icons.Rounded.Settings,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1214,7 +1198,7 @@ private fun JellyfinDisconnectedCard(
                     text = "Configure Server & Login",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onPrimary
                 )
             }
         }

@@ -8,6 +8,16 @@ enum class LyricsDisplayMode {
     COLLAPSED, PANEL, FULLSCREEN
 }
 
+data class QueueDisplayItem(
+    val song: Song,
+    /** Index in the authoritative Media3 playlist, used for exact remove/move actions. */
+    val mediaIndex: Int,
+    val priorityEntryId: String? = null
+) {
+    val stableKey: String
+        get() = priorityEntryId ?: song.trackIdentity.stableKey + ":" + mediaIndex
+}
+
 data class NowPlayingUiState(
     val currentSong: Song? = null,
     val isPlaying: Boolean = false,
@@ -19,6 +29,8 @@ data class NowPlayingUiState(
     val lyricsMode: LyricsDisplayMode = LyricsDisplayMode.COLLAPSED,
     val currentLyricIndex: Int = -1,
     val queue: List<Song> = emptyList(),
+    val priorityQueue: List<QueueDisplayItem> = emptyList(),
+    val basePlaybackQueue: List<QueueDisplayItem> = emptyList(),
     val isNowPlayingExpanded: Boolean = false,
     val isFavorite: Boolean = false,
     val favoriteSongIds: Set<String> = emptySet(),

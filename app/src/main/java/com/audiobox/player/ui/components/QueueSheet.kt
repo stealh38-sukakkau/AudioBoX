@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +24,8 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.audiobox.player.model.QueueDisplayItem
 import com.audiobox.player.model.Song
 import com.audiobox.player.ui.theme.AudioboxAccent
 import com.audiobox.player.ui.theme.DarkBackground
@@ -53,13 +57,16 @@ import com.audiobox.player.ui.theme.TextSecondary
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QueueSheet(
-    queue: List<Song>,
     currentSong: Song?,
     isPlaying: Boolean,
-    onSongClick: (Song) -> Unit,
+    priorityQueue: List<QueueDisplayItem>,
+    basePlaybackQueue: List<QueueDisplayItem>,
+    onQueueItemClick: (QueueDisplayItem) -> Unit,
     onMoveItem: (fromIndex: Int, toIndex: Int) -> Unit,
     onRemoveItem: (index: Int) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onStartRadio: () -> Unit = {},
+    isStartingRadio: Boolean = false
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -72,6 +79,7 @@ fun QueueSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(0.52f)
                 .padding(horizontal = 20.dp)
                 .padding(top = 20.dp, bottom = 32.dp)
         ) {
@@ -89,18 +97,24 @@ fun QueueSheet(
                         color = TextPrimary
                     )
                     Text(
-                        text = "${queue.size} songs in queue",
+                        text = "${priorityQueue.size + basePlaybackQueue.size} songs queued",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextMuted
                     )
                 }
 
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onStartRadio, enabled = !isStartingRadio) {
+                    Icon(Icons.Rounded.Radio, null, Modifier.size(18.dp))
+                    Text(if (isStartingRadio) "Starting…" else "Radio", Modifier.padding(start = 4.dp))
+                }
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Close Queue",
                         tint = TextSecondary
                     )
+                }
                 }
             }
 
@@ -168,16 +182,7 @@ fun QueueSheet(
                 Spacer(modifier = Modifier.height(18.dp))
             }
 
-            // Up Next List
-            Text(
-                text = "UP NEXT",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = TextSecondary,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
-
-            if (queue.isEmpty()) {
+            if (priorityQueue.isEmpty() && basePlaybackQueue.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -195,92 +200,99 @@ fun QueueSheet(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f, fill = false)
                 ) {
-                    itemsIndexed(queue, key = { index, song -> "${song.id}_$index" }) { index, song ->
-                        val isCurrent = song.id == currentSong?.id
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isCurrent) AudioboxAccent.copy(alpha = 0.1f) else DarkSurfaceElevated)
-                                .border(
-                                    1.dp,
-                                    if (isCurrent) AudioboxAccent.copy(alpha = 0.25f) else DarkCardBorder,
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .clickable { onSongClick(song) }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            QueueSongArtwork(song = song, size = 42)
-
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 12.dp)
-                            ) {
-                                Text(
-                                    text = song.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isCurrent) AudioboxAccent else TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${song.artist} • ${formatDuration(song.durationMs)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            // Reorder Controls: Move Up & Move Down
-                            if (index > 0) {
-                                IconButton(
-                                    onClick = { onMoveItem(index, index - 1) },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.KeyboardArrowUp,
-                                        contentDescription = "Move Up",
-                                        tint = TextMuted,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-
-                            if (index < queue.lastIndex) {
-                                IconButton(
-                                    onClick = { onMoveItem(index, index + 1) },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = "Move Down",
-                                        tint = TextMuted,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-
-                            // Remove from queue
-                            IconButton(
-                                onClick = { onRemoveItem(index) },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Remove from Queue",
-                                    tint = TextMuted,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                    if (priorityQueue.isNotEmpty()) {
+                        item(key = "priority_queue_header") {
+                            QueueSectionHeading("PRIORITY QUEUE · ADDED TO QUEUE")
+                        }
+                        itemsIndexed(priorityQueue, key = { _, item -> "priority_${item.stableKey}" }) { index, item ->
+                            QueueItemRow(item, priorityQueue, index, onQueueItemClick, onMoveItem, onRemoveItem)
+                        }
+                    }
+                    if (basePlaybackQueue.isNotEmpty()) {
+                        item(key = "base_queue_header") {
+                            QueueSectionHeading("BASE PLAYBACK QUEUE")
+                        }
+                        itemsIndexed(basePlaybackQueue, key = { _, item -> "base_${item.stableKey}" }) { index, item ->
+                            QueueItemRow(item, basePlaybackQueue, index, onQueueItemClick, onMoveItem, onRemoveItem)
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun QueueSectionHeading(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = TextSecondary,
+        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+    )
+}
+
+@Composable
+private fun QueueItemRow(
+    item: QueueDisplayItem,
+    sectionItems: List<QueueDisplayItem>,
+    sectionIndex: Int,
+    onQueueItemClick: (QueueDisplayItem) -> Unit,
+    onMoveItem: (fromIndex: Int, toIndex: Int) -> Unit,
+    onRemoveItem: (index: Int) -> Unit
+) {
+    val song = item.song
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(DarkSurfaceElevated)
+            .border(1.dp, DarkCardBorder, RoundedCornerShape(12.dp))
+            .clickable { onQueueItemClick(item) }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        QueueSongArtwork(song = song, size = 42)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp)
+        ) {
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${song.artist} • ${formatDuration(song.durationMs)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (sectionIndex > 0) {
+            IconButton(
+                onClick = { onMoveItem(item.mediaIndex, sectionItems[sectionIndex - 1].mediaIndex) },
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Move Up", tint = TextMuted, modifier = Modifier.size(20.dp))
+            }
+        }
+        if (sectionIndex < sectionItems.lastIndex) {
+            IconButton(
+                onClick = { onMoveItem(item.mediaIndex, sectionItems[sectionIndex + 1].mediaIndex) },
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Move Down", tint = TextMuted, modifier = Modifier.size(20.dp))
+            }
+        }
+        IconButton(onClick = { onRemoveItem(item.mediaIndex) }, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove from Queue", tint = TextMuted, modifier = Modifier.size(18.dp))
         }
     }
 }

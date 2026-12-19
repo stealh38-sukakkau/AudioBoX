@@ -26,6 +26,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,10 +43,14 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import com.audiobox.player.ui.components.AudioOutputSheet
 import com.audiobox.player.ui.components.MiniPlayer
 import com.audiobox.player.ui.navigation.Screen
 import com.audiobox.player.ui.screens.HomeScreen
+import com.audiobox.player.ui.screens.AlbumDetailScreen
+import com.audiobox.player.ui.screens.ArtistDetailScreen
 import com.audiobox.player.ui.screens.LibraryScreen
 import com.audiobox.player.ui.screens.NowPlayingScreen
 import com.audiobox.player.ui.screens.SearchScreen
@@ -68,6 +73,7 @@ fun AudioboxApp(
     val navController = rememberNavController()
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val onlineSearch by viewModel.onlineSearch.collectAsStateWithLifecycle()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
@@ -81,6 +87,9 @@ fun AudioboxApp(
     val albums by viewModel.albums.collectAsStateWithLifecycle()
     val artists by viewModel.artists.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
+    val albumDetail by viewModel.albumDetail.collectAsStateWithLifecycle()
+    val homeCatalog by viewModel.homeCatalog.collectAsStateWithLifecycle()
+    val artistCatalog by viewModel.artistCatalog.collectAsStateWithLifecycle()
     val musicSource by viewModel.musicSource.collectAsStateWithLifecycle()
     val jfConnection by viewModel.jellyfinConnectionState.collectAsStateWithLifecycle()
     val jfSession by viewModel.jellyfinSession.collectAsStateWithLifecycle()
@@ -96,12 +105,28 @@ fun AudioboxApp(
     val appLanguage by viewModel.preferences.language.collectAsStateWithLifecycle()
     val minSizeMiB by viewModel.preferences.minimumSizeMiB.collectAsStateWithLifecycle()
     val onlineLyrics by viewModel.preferences.onlineLyrics.collectAsStateWithLifecycle()
+    val audioCacheLimit by viewModel.preferences.audioCacheLimitMb.collectAsStateWithLifecycle()
+    val artworkCacheLimit by viewModel.preferences.artworkCacheLimitMb.collectAsStateWithLifecycle()
+    val chartStorefront by viewModel.preferences.chartStorefront.collectAsStateWithLifecycle()
+    val autoplayRadio by viewModel.preferences.autoplayRadioEnabled.collectAsStateWithLifecycle()
+    val matchTolerance by viewModel.preferences.trackMatchToleranceSec.collectAsStateWithLifecycle()
     val dynamicColors by viewModel.preferences.dynamicColors.collectAsStateWithLifecycle()
     val jellyfinEnabled by viewModel.preferences.jellyfinEnabled.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.preferences.playlists.collectAsStateWithLifecycle()
+    val onlineFavorites by viewModel.onlineFavorites.collectAsStateWithLifecycle()
+    val onlinePlaylists by viewModel.onlinePlaylists.collectAsStateWithLifecycle()
+    val onlineEntries by viewModel.onlineEntries.collectAsStateWithLifecycle()
+    val recentlyPlayed by viewModel.recentlyPlayed.collectAsStateWithLifecycle()
+    val recommendedForYou by viewModel.recommendedForYou.collectAsStateWithLifecycle()
+    val selectedHomeGenre by viewModel.selectedHomeGenre.collectAsStateWithLifecycle()
+    val genreCatalogTracks by viewModel.genreCatalogTracks.collectAsStateWithLifecycle()
+    val isGenreCatalogLoading by viewModel.isGenreCatalogLoading.collectAsStateWithLifecycle()
+    val genreCatalogError by viewModel.genreCatalogError.collectAsStateWithLifecycle()
 
     var showHomeOutputSheet by remember { mutableStateOf(false) }
     var showJellyfinSettings by remember { mutableStateOf(false) }
+    var discoverySearchRequestId by remember { mutableStateOf(0) }
+    var discoverySearchQuery by remember { mutableStateOf("") }
 
     // Permission launcher
     val permissionToRequest = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -128,42 +153,60 @@ fun AudioboxApp(
         }
     }
 
+    fun openArtist(artistId: Long?, artistName: String) {
+        if (artistId != null) {
+            navController.navigate(Screen.ArtistDetail.createRoute(artistId, artistName))
+        } else {
+            viewModel.resolveArtistByName(artistName) { resolvedId, resolvedName ->
+                navController.navigate(Screen.ArtistDetail.createRoute(resolvedId, resolvedName))
+            }
+        }
+    }
+
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.audiobox.player.ui.components.LocalOnlineActions provides com.audiobox.player.ui.components.OnlineActions(
+            onlinePlaylists, onlineFavorites.map { it.stableKey }.toSet(), viewModel::toggleOnlineFavorite,
+            viewModel::addOnlineToPlaylist, viewModel::createOnlinePlaylist
+        )
+    ) {
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             bottomBar = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                ) {
-                    HorizontalDivider(
-                        color = Color.White.copy(alpha = 0.08f),
-                        thickness = 0.75.dp
-                    )
-                    NavigationBar(
-                        containerColor = DarkSurface.copy(alpha = 0.95f),
-                        tonalElevation = 0.dp
+                if (navigationItems.any { it.route == currentRoute }) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
                     ) {
-                        navigationItems.forEach { screen ->
-                            val selected = currentRoute == screen.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateToTab(screen) },
-                                icon = {
-                                    Icon(
-                                        imageVector = screen.icon,
-                                        contentDescription = screen.title
+                        HorizontalDivider(
+                            color = Color.White.copy(alpha = 0.08f),
+                            thickness = 0.75.dp
+                        )
+                        NavigationBar(
+                            containerColor = DarkSurface.copy(alpha = 0.95f),
+                            tonalElevation = 0.dp
+                        ) {
+                            navigationItems.forEach { screen ->
+                                val selected = currentRoute == screen.route
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { navigateToTab(screen) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = screen.icon,
+                                            contentDescription = screen.title
+                                        )
+                                    },
+                                    label = { Text(screen.title) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = AudioboxAccent,
+                                        selectedTextColor = AudioboxAccent,
+                                        indicatorColor = Color.Transparent,
+                                        unselectedIconColor = TextSecondary,
+                                        unselectedTextColor = TextSecondary
                                     )
-                                },
-                                label = { Text(screen.title) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = AudioboxAccent,
-                                    selectedTextColor = AudioboxAccent,
-                                    indicatorColor = Color.Transparent, // Clean Apple Music style without pill bubble
-                                    unselectedIconColor = TextSecondary,
-                                    unselectedTextColor = TextSecondary
                                 )
-                            )
+                            }
                         }
                     }
                 }
@@ -200,20 +243,33 @@ fun AudioboxApp(
                 ) {
                     // 1. Apple Music Inspired Home Screen
                     composable(Screen.Home.route) {
+                        LaunchedEffect(Unit) { viewModel.loadHomeCatalog() }
+                        LaunchedEffect(Unit) { viewModel.refreshRecommendations() }
                         HomeScreen(
                             allSongs = effectiveSongs,
-                            albums = albums,
                             favoriteSongIds = uiState.favoriteSongIds,
                             audioOutputState = uiState.audioOutputState,
                             currentSongId = uiState.currentSong?.id,
                             isPlaying = uiState.isPlaying,
+                            recentlyPlayedTracks = recentlyPlayed,
+                            recommendedSongs = recommendedForYou,
+                            selectedGenre = selectedHomeGenre,
+                            genreTracks = genreCatalogTracks,
+                            isGenreLoading = isGenreCatalogLoading,
+                            genreError = genreCatalogError,
+                            topSongs = homeCatalog.charts?.topSongs.orEmpty(),
+                            topAlbums = homeCatalog.charts?.topAlbums.orEmpty(),
+                            isCatalogLoading = homeCatalog.isLoading,
+                            catalogError = homeCatalog.error,
+                            onArtistClick = ::openArtist,
+                            onGenreSelect = viewModel::selectHomeGenre,
+                            onRetryGenre = viewModel::retryHomeGenre,
+                            onRetryCatalog = { viewModel.loadHomeCatalog(forceRefresh = true) },
                             onSongClick = { viewModel.playSong(it) },
+                            onRecentlyPlayedClick = { viewModel.playRecentlyPlayedTrack(it) },
                             onAlbumClick = { album ->
-                                if (album.id.startsWith("jellyfin_album_")) {
-                                    viewModel.playJellyfinAlbum(album)
-                                } else {
-                                    album.songs.firstOrNull()?.let { viewModel.playSong(it) }
-                                }
+                                viewModel.openAlbumDetail(album)
+                                navController.navigate(Screen.AlbumDetail.route)
                             },
                             onOpenAudioSettings = { showHomeOutputSheet = true },
                             onNavigateToLibrary = {
@@ -224,13 +280,22 @@ fun AudioboxApp(
                                     launchSingleTop = true
                                     restoreState = true
                                 }
-                            }
+                            },
                         )
                     }
 
                     // 2. Apple Music Inspired Library Screen
                     composable(Screen.Library.route) {
                         LibraryScreen(
+                            onlineFavorites = onlineFavorites, onlinePlaylists = onlinePlaylists, onlineEntries = onlineEntries,
+                            onOpenOnlinePlaylist = viewModel::openOnlinePlaylist,
+                            onCreateOnlinePlaylist = { viewModel.createOnlinePlaylist(it) },
+                            onRemoveOnlineEntry = viewModel::removeOnlineEntry,
+                            onDeleteOnlinePlaylist = viewModel::deleteOnlinePlaylist,
+                            onImportPlaylist = viewModel::importYouTubePlaylist,
+                            onToggleOnlineFavorite = viewModel::toggleOnlineFavorite,
+                            onPlayOnlineSongs = viewModel::playOnlineLibrarySongs,
+                            onOnlineArtist = ::openArtist,
                             songs = effectiveSongs,
                             albums = albums,
                             artists = artists,
@@ -255,10 +320,11 @@ fun AudioboxApp(
                             onSortSelect = { viewModel.selectSortOrder(it) },
                             onSongClick = { viewModel.playSong(it) },
                             onAlbumClick = { album ->
-                                album.songs.firstOrNull()?.let { viewModel.playSong(it) }
+                                viewModel.openAlbumDetail(album)
+                                navController.navigate(Screen.AlbumDetail.route)
                             },
                             onArtistClick = { artist ->
-                                artist.songs.firstOrNull()?.let { viewModel.playSong(it) }
+                                openArtist(null, artist.name)
                             },
                             onFolderClick = { folder ->
                                 folder.songs.firstOrNull()?.let { viewModel.playSong(it) }
@@ -291,7 +357,29 @@ fun AudioboxApp(
                     // 3. Apple Music Inspired Search Screen
                     composable(Screen.Search.route) {
                         SearchScreen(
+                            catalogResults = onlineSearch.catalogResults,
+                            onGenre = viewModel::searchGenre,
+                            onArtist = ::openArtist,
+                            onAlbum = { album ->
+                                viewModel.openAlbumDetail(album)
+                                navController.navigate(Screen.AlbumDetail.route)
+                            },
                             allSongs = effectiveSongs,
+                            jellyfinSongs = jfSongs,
+                            itunesResults = onlineSearch.itunesResults,
+                            youtubeFallbackResults = onlineSearch.youtubeFallbackTracks,
+                            isOnlineLoading = onlineSearch.isLoading,
+                            isFindingOnlineAudio = onlineSearch.isFindingAudio,
+                            onlineError = onlineSearch.errorMessage,
+                            onlinePlaybackMessage = onlineSearch.playbackMessage,
+                            onlineDidSearch = onlineSearch.didSearch,
+                            showYouTubeFallback = onlineSearch.showYouTubeFallback,
+                            discoverySearchRequestId = discoverySearchRequestId,
+                            discoverySearchQuery = discoverySearchQuery,
+                            onOnlineQueryChanged = viewModel::searchOnline,
+                            onItunesTrackClick = viewModel::playItunesSearchResult,
+                            onSearchYouTubeFallback = viewModel::searchYouTubeFallback,
+                            onYouTubeFallbackTrackClick = viewModel::playYouTubeFallbackTrack,
                             onSongClick = { viewModel.playSong(it) },
                             playlists = localPlaylists,
                             onPlayNext = viewModel::playNext,
@@ -302,6 +390,17 @@ fun AudioboxApp(
                     }
                     composable(Screen.Settings.route) {
                         SettingsScreen(
+                            audioCacheLimitMb = audioCacheLimit, artworkCacheLimitMb = artworkCacheLimit,
+                            chartStorefront = chartStorefront, autoplayRadioEnabled = autoplayRadio,
+                            trackMatchToleranceSec = matchTolerance,
+                            onAudioCacheLimit = viewModel::setAudioCacheLimit,
+                            onArtworkCacheLimit = viewModel::setArtworkCacheLimit,
+                            onChartStorefront = viewModel::setChartStorefront,
+                            onAutoplayRadio = viewModel::setAutoplayRadioEnabled,
+                            onTrackMatchTolerance = viewModel::setTrackMatchTolerance,
+                            onClearRecentlyPlayed = viewModel::clearRecentlyPlayed,
+                            onResetRecommendations = viewModel::resetRecommendations,
+                            onClearMetadataCache = viewModel::clearMetadataCache,
                             theme = appTheme, language = appLanguage, minimumSizeMiB = minSizeMiB,
                             onlineLyrics = onlineLyrics, dynamicColors = dynamicColors, jellyfinEnabled = jellyfinEnabled,
                             jellyfinStatus = jfConnection.name,
@@ -341,6 +440,70 @@ fun AudioboxApp(
                             onClearLyricsCache = viewModel::clearLyricsCache
                         )
                     }
+                    composable(Screen.AlbumDetail.route) {
+                        AlbumDetailScreen(
+                            playlists = localPlaylists,
+                            favoriteIds = uiState.favoriteSongIds,
+                            onLocalFavorite = { song -> viewModel.toggleFavorite(song.id) },
+                            onPlayNext = viewModel::playNext,
+                            onAddToQueue = viewModel::addToQueue,
+                            onAddToPlaylist = { id, song -> viewModel.addSongToPlaylist(id, song) },
+                            onCreatePlaylist = { name, song -> viewModel.createPlaylist(name, song.id) },
+                            album = albumDetail.album,
+                            songs = albumDetail.songs,
+                            isLoading = albumDetail.isLoading,
+                            error = albumDetail.error,
+                            onBack = { navController.popBackStack() },
+                            onRetry = viewModel::retryAlbumDetail,
+                            onPlayAll = { viewModel.playAlbumDetail() },
+                            onShuffle = { viewModel.playAlbumDetail(shuffle = true) },
+                            onSongClick = viewModel::playAlbumDetailTrack,
+                            onArtistClick = { artistId, artistName ->
+                                openArtist(artistId, artistName)
+                            }
+                        )
+                    }
+                    composable(
+                        route = Screen.ArtistDetail.route,
+                        arguments = listOf(navArgument("artistId") { type = NavType.LongType }, navArgument("artistName") { type = NavType.StringType })
+                    ) { entry ->
+                        val artistId = entry.arguments?.getLong("artistId") ?: 0L
+                        LaunchedEffect(artistId) { viewModel.loadArtistCatalog(artistId) }
+                        ArtistDetailScreen(
+                            playlists = localPlaylists,
+                            onPlayNext = { song ->
+                                viewModel.playNext(song)
+                                android.widget.Toast.makeText(context, "Playing next", android.widget.Toast.LENGTH_SHORT).show()
+                            },
+                            onAddToQueue = { song ->
+                                viewModel.addToQueue(song)
+                                android.widget.Toast.makeText(context, "Added to queue", android.widget.Toast.LENGTH_SHORT).show()
+                            },
+                            onAddToPlaylist = { id, song -> viewModel.addSongToPlaylist(id, song) },
+                            onCreatePlaylist = { name, song -> viewModel.createPlaylist(name, song.id) },
+                            onGoToAlbum = { song ->
+                                if (song.albumId > 0) {
+                                    viewModel.openAlbumDetail(com.audiobox.player.model.Album(
+                                        id = "itunes_album_${song.albumId}", title = song.album, artist = song.artist,
+                                        trackCount = 0, artworkUrl = song.artworkUrl
+                                    ))
+                                    navController.navigate(Screen.AlbumDetail.route)
+                                }
+                            },
+                            initialArtistName = entry.arguments?.getString("artistName")?.let(android.net.Uri::decode) ?: "Artist",
+                            details = artistCatalog.details?.takeIf { it.artistId == artistId },
+                            isLoading = artistCatalog.isLoading,
+                            error = artistCatalog.error,
+                            onBack = { navController.popBackStack() },
+                            onRetry = { viewModel.loadArtistCatalog(artistId, forceRefresh = true) },
+                            onPlaySongs = viewModel::playItunesCatalogSongs,
+                            onSongClick = viewModel::playSong,
+                            onAlbumClick = { album ->
+                                viewModel.openAlbumDetail(album)
+                                navController.navigate(Screen.AlbumDetail.route)
+                            }
+                        )
+                    }
                 }
 
                 // Apple Music Floating MiniPlayer Capsule
@@ -373,6 +536,8 @@ fun AudioboxApp(
         ) {
             NowPlayingScreen(
                 state = uiState,
+                onlineFavorite = uiState.currentSong?.takeIf { it.sourceIdentity == com.audiobox.player.model.SourceIdentity.YOUTUBE_MUSIC }
+                    ?.let { song -> onlineFavorites.any { it.stableKey == song.trackIdentity.stableKey } },
                 dynamicColors = dynamicColors,
                 onPlayPause = { viewModel.togglePlayPause() },
                 onSkipNext = { viewModel.skipNext() },
@@ -383,11 +548,18 @@ fun AudioboxApp(
                 onLyricClick = { viewModel.seekToPosition(it) },
                 onLyricsModeChange = { viewModel.setLyricsMode(it) },
                 onToggleBitPerfect = { viewModel.setBitPerfectRequested(it) },
-                onToggleFavorite = { viewModel.toggleFavorite() },
-                onSongClick = { viewModel.playSong(it) },
+                onToggleFavorite = {
+                    val song = uiState.currentSong
+                    if (song?.sourceIdentity == com.audiobox.player.model.SourceIdentity.YOUTUBE_MUSIC) viewModel.toggleOnlineFavorite(song)
+                    else viewModel.toggleFavorite()
+                },
+                onQueueItemClick = { viewModel.playQueueItem(it.mediaIndex) },
                 onMoveQueueItem = { from, to -> viewModel.moveQueueItem(from, to) },
                 onRemoveQueueItem = { index -> viewModel.removeQueueItem(index) },
                 onRetryLyrics = { viewModel.retryFetchLyrics() },
+                onArtistClick = { name -> openArtist(null, name) },
+                onStartRadio = viewModel::startRadio,
+                isStartingRadio = onlineSearch.isFindingAudio,
                 onCollapse = { viewModel.setNowPlayingExpanded(false) }
             )
         }
@@ -417,5 +589,6 @@ fun AudioboxApp(
                 onDismiss = { showJellyfinSettings = false }
             )
         }
+    }
     }
 }

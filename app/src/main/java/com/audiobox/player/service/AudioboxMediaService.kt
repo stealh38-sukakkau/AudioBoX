@@ -2,6 +2,7 @@ package com.audiobox.player.service
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.net.Uri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -14,8 +15,26 @@ import androidx.media3.session.MediaSessionService
 import com.audiobox.player.data.jellyfin.JellyfinApiClient
 import com.audiobox.player.data.jellyfin.JellyfinAuthManager
 import com.audiobox.player.data.jellyfin.JellyfinServerUrl
+import com.audiobox.player.data.youtube.YouTubeMusicStreamResolver
+import com.audiobox.player.data.youtube.ResolvedYouTubeMusicStream
 import java.io.IOException
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import com.audiobox.player.MainActivity
+import com.audiobox.player.data.AppCaches
+import com.audiobox.player.data.sources.SourceResolver
+import com.audiobox.player.data.sources.TrackMatcher
+import com.audiobox.player.data.youtube.YouTubeMusicSearchRepository
+import com.audiobox.player.model.Song
+import com.audiobox.player.model.AlbumColorPalette
+import androidx.compose.ui.graphics.Color
+import com.audiobox.player.data.sources.StreamChoiceCache
 
 /**
  * Service pemutaran audio latar belakang menggunakan AndroidX Media3 MediaSessionService.
@@ -27,6 +46,8 @@ class AudioboxMediaService : MediaSessionService() {
 
     private var player: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
+    private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val catalogChoices = StreamChoiceCache<String>()
 
     override fun onCreate() {
         super.onCreate()
@@ -41,6 +62,63 @@ class AudioboxMediaService : MediaSessionService() {
         val upstream = DefaultDataSource.Factory(this)
         val resolvingDataSource = ResolvingDataSource.Factory(upstream) { dataSpec ->
             val uri = dataSpec.uri
+            if (uri.scheme == "audiobox-itunes" || uri.scheme == "audiobox-catalog") {
+                val id = uri.lastPathSegment ?: throw IOException("Catalog track unavailable.")
+                val title = uri.getQueryParameter("n") ?: uri.getQueryParameter("title").orEmpty()
+                val artist = uri.getQueryParameter("a") ?: uri.getQueryParameter("artist").orEmpty()
+                val song = Song(id, title, artist, "", (uri.getQueryParameter("d") ?: uri.getQueryParameter("durationMs"))?.toLongOrNull() ?: 0L,
+                    "", "", AlbumColorPalette(Color.White, Color.LightGray, Color.Black), emptyList(),
+                    source = "YOUTUBE_MUSIC", itunesTrackId = id)
+                val future = CompletableFuture<String>()
+                serviceScope.launch {
+                    try {
+                        val videoId = catalogChoices.get(id) ?: run {
+                            val candidates = YouTubeMusicSearchRepository().searchAudio(TrackMatcher.buildQuery(artist, title)).getOrThrow()
+                            (SourceResolver.resolveVideoId(song, candidates) ?: throw IOException("No matching audio."))
+                                .also { catalogChoices.put(id, it) }
+                        }
+                        future.complete(videoId)
+                    } catch (error: Exception) { future.completeExceptionally(error) }
+                }
+                val videoId = try { future.get(20, TimeUnit.SECONDS) } catch (error: Exception) {
+                    throw IOException("Could not find matching audio.", error)
+                }
+                return@Factory dataSpec.buildUpon().setUri(Uri.parse("audiobox-youtube://track/$videoId")).build()
+                    .let { resolvedSpec ->
+                        val streamFuture = CompletableFuture<ResolvedYouTubeMusicStream>()
+                        serviceScope.launch {
+                            try { streamFuture.complete(YouTubeMusicStreamResolver.resolve(this@AudioboxMediaService, videoId)) }
+                            catch (error: Exception) { streamFuture.completeExceptionally(error) }
+                        }
+                        val stream = try { streamFuture.get(20, TimeUnit.SECONDS) } catch (error: Exception) {
+                            throw IOException("Could not resolve this audio.", error)
+                        }
+                        resolvedSpec.buildUpon().setUri(Uri.parse(stream.url)).setHttpRequestHeaders(stream.headers).build()
+                    }
+            }
+            if (uri.scheme == YOUTUBE_MEDIA_SCHEME) {
+                val videoId = uri.lastPathSegment?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{6,20}")) }
+                    ?: throw IOException("YouTube Music track is unavailable.")
+                val stream = try {
+                    val future = CompletableFuture<ResolvedYouTubeMusicStream>()
+                    serviceScope.launch {
+                        try {
+                            val resolved = YouTubeMusicStreamResolver.resolve(this@AudioboxMediaService, videoId)
+                            future.complete(resolved)
+                        } catch (t: Throwable) {
+                            future.completeExceptionally(t)
+                        }
+                    }
+                    future.get(20, TimeUnit.SECONDS)
+                } catch (error: Exception) {
+                    val cause = (error as? ExecutionException)?.cause ?: error
+                    throw IOException("Could not resolve this YouTube Music track.", cause)
+                }
+                return@Factory dataSpec.buildUpon()
+                    .setUri(Uri.parse(stream.url))
+                    .setHttpRequestHeaders(stream.headers)
+                    .build()
+            }
             if (uri.scheme != "audiobox-jellyfin") return@Factory dataSpec
             val itemId = uri.lastPathSegment?.takeIf { it.isNotBlank() }
                 ?: throw IOException("Jellyfin audio item is unavailable.")
@@ -54,7 +132,7 @@ class AudioboxMediaService : MediaSessionService() {
         }
 
         val exoPlayer = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(resolvingDataSource))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(AppCaches.audioFactory(this, resolvingDataSource)))
             .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .build()
@@ -82,12 +160,18 @@ class AudioboxMediaService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        serviceScope.cancel()
         mediaSession?.run {
             player.release()
             release()
         }
         player = null
         mediaSession = null
+        AppCaches.releaseAudio()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val YOUTUBE_MEDIA_SCHEME = "audiobox-youtube"
     }
 }

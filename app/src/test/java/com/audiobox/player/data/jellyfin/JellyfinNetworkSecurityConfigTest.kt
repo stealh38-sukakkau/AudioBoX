@@ -7,22 +7,13 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 class JellyfinNetworkSecurityConfigTest {
-    @Test fun permitsHttpOnlyForTheConfiguredJellyfinHostname() {
+    @Test fun disablesCleartextTrafficByDefaultWithoutHardcodedHosts() {
         val config = parseXml("src/main/res/xml/network_security_config.xml")
         val baseConfig = config.getElementsByTagName("base-config").item(0).attributes
         val domainConfigs = config.getElementsByTagName("domain-config")
 
         assertEquals("false", baseConfig.getNamedItem("cleartextTrafficPermitted").nodeValue)
-        assertEquals(1, domainConfigs.length)
-        val jellyfinConfig = domainConfigs.item(0)
-        assertEquals("true", jellyfinConfig.attributes.getNamedItem("cleartextTrafficPermitted").nodeValue)
-
-        val domains = jellyfinConfig.childNodes
-        val domain = (0 until domains.length)
-            .map { domains.item(it) }
-            .first { it.nodeName == "domain" }
-        assertEquals("nabilnas.tailc6424e.ts.net", domain.textContent.trim())
-        assertEquals("false", domain.attributes.getNamedItem("includeSubdomains").nodeValue)
+        assertEquals(0, domainConfigs.length)
     }
 
     @Test fun manifestReferencesTheNetworkSecurityConfig() {
