@@ -8,6 +8,20 @@ import org.junit.Test
 class QueueOperationsTest {
     private data class Track(val id: String, val source: String)
 
+    @Test fun radioAppendsAfterPriorityAndBaseWithoutChangingOrder() {
+        val existing = listOf("current", "next-1", "next-2", "base-1")
+        assertEquals(existing + listOf("radio-1", "radio-2"),
+            QueueOperations.appendRadioTail(existing, listOf("radio-1", "radio-2")))
+        assertEquals(listOf("current", "next-1", "next-2", "base-1"), existing)
+    }
+
+    @Test fun radioCapacityAccountsForAlreadyQueuedSuggestions() {
+        assertEquals(10, QueueOperations.remainingRadioCapacity(0))
+        assertEquals(3, QueueOperations.remainingRadioCapacity(7))
+        assertEquals(0, QueueOperations.remainingRadioCapacity(10))
+        assertEquals(0, QueueOperations.remainingRadioCapacity(15))
+    }
+
     @Test
     fun libraryQueueInitializationOnlyAppliesToAnEmptyMediaSession() {
         assertTrue(QueueOperations.shouldInitializeLibraryQueue(0))

@@ -12,6 +12,28 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class RadioEngineTest {
+    @Test fun staleResponseIsRejectedAfterSeedOrGenerationChanges() {
+        assertFalse(RadioQueuePolicy.isCurrent(1, 2, "seed", "seed"))
+        assertFalse(RadioQueuePolicy.isCurrent(2, 2, "seed", "other"))
+        assertFalse(RadioQueuePolicy.isCurrent(2, 2, "seed", null))
+    }
+
+    @Test fun liveQueueAndRecentSeedsAreDeduplicatedAndCapacityIsShared() {
+        val current = song("current", "Current", "Artist")
+        val priority = song("priority", "Priority", "Artist")
+        val base = song("base", "Base", "Artist")
+        val recent = song("recent", "Beyoncé Halo", "Band - Topic")
+        val candidates = listOf(
+            current, priority, base, song("other", "Beyonce Halo", "Band"),
+            song("new1", "New One", "A"), song("new2", "New Two", "B")
+        )
+        assertEquals(
+            listOf("new1"),
+            RadioQueuePolicy.additions(listOf(current, priority, base), candidates, 9, listOf(recent)).map { it.id }
+        )
+        assertEquals(emptyList<Song>(), RadioQueuePolicy.additions(listOf(current), candidates, 10))
+    }
+
     @Test fun suggestionsDeduplicateAgainstQueueAndRecentByVideoIdAndNormalizedMetadata() {
         val seed = song("seed1", "Seed", "Seed Artist")
         val queueDuplicate = song("queue1", "Already Queued", "Queue Artist")

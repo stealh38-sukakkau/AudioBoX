@@ -35,6 +35,9 @@ import com.audiobox.player.model.Song
 import com.audiobox.player.model.AlbumColorPalette
 import androidx.compose.ui.graphics.Color
 import com.audiobox.player.data.sources.StreamChoiceCache
+import com.audiobox.player.data.AtmospherePreset
+import com.audiobox.player.player.AtmosphereAudioEngine
+import androidx.media3.common.Player
 
 /**
  * Service pemutaran audio latar belakang menggunakan AndroidX Media3 MediaSessionService.
@@ -45,6 +48,11 @@ import com.audiobox.player.data.sources.StreamChoiceCache
 class AudioboxMediaService : MediaSessionService() {
 
     private var player: ExoPlayer? = null
+    private lateinit var atmosphere: AtmosphereAudioEngine
+    private val atmospherePreferences by lazy { getSharedPreferences("audiobox_preferences", MODE_PRIVATE) }
+    private val atmosphereListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        if (key == AtmospherePreset.PREFERENCE_KEY) atmosphere.setPreset(AtmospherePreset.fromStored(prefs.getString(key, null)))
+    }
     private var mediaSession: MediaSession? = null
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val catalogChoices = StreamChoiceCache<String>()
@@ -138,6 +146,15 @@ class AudioboxMediaService : MediaSessionService() {
             .build()
 
         player = exoPlayer
+        atmosphere = AtmosphereAudioEngine(exoPlayer)
+        atmosphere.setSession(exoPlayer.audioSessionId)
+        atmospherePreferences.registerOnSharedPreferenceChangeListener(atmosphereListener)
+        atmosphere.setPreset(AtmospherePreset.fromStored(atmospherePreferences.getString(AtmospherePreset.PREFERENCE_KEY, null)))
+        exoPlayer.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                atmosphere.setSession(audioSessionId)
+            }
+        })
 
         val sessionActivityIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -160,6 +177,8 @@ class AudioboxMediaService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        atmospherePreferences.unregisterOnSharedPreferenceChangeListener(atmosphereListener)
+        if (::atmosphere.isInitialized) atmosphere.release()
         serviceScope.cancel()
         mediaSession?.run {
             player.release()

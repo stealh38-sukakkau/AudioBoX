@@ -47,6 +47,8 @@ import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import com.audiobox.player.ui.components.AudioOutputSheet
 import com.audiobox.player.ui.components.MiniPlayer
+import com.audiobox.player.ui.components.BlurredArtworkBackground
+import com.audiobox.player.ui.theme.LocalAppThemeState
 import com.audiobox.player.ui.navigation.Screen
 import com.audiobox.player.ui.screens.HomeScreen
 import com.audiobox.player.ui.screens.AlbumDetailScreen
@@ -111,6 +113,8 @@ fun AudioboxApp(
     val autoplayRadio by viewModel.preferences.autoplayRadioEnabled.collectAsStateWithLifecycle()
     val matchTolerance by viewModel.preferences.trackMatchToleranceSec.collectAsStateWithLifecycle()
     val dynamicColors by viewModel.preferences.dynamicColors.collectAsStateWithLifecycle()
+    val atmospherePreset by viewModel.preferences.atmospherePreset.collectAsStateWithLifecycle()
+    val blurredArtwork by viewModel.preferences.blurredArtwork.collectAsStateWithLifecycle()
     val jellyfinEnabled by viewModel.preferences.jellyfinEnabled.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.preferences.playlists.collectAsStateWithLifecycle()
     val onlineFavorites by viewModel.onlineFavorites.collectAsStateWithLifecycle()
@@ -170,7 +174,9 @@ fun AudioboxApp(
         )
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(LocalAppThemeState.current.dark))
         Scaffold(
+            containerColor = Color.Transparent,
             bottomBar = {
                 if (navigationItems.any { it.route == currentRoute }) {
                     Column(
@@ -216,8 +222,8 @@ fun AudioboxApp(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .background(DarkBackground)
             ) {
+                BlurredArtworkBackground(uiState.currentSong?.artworkUrl, blurredArtwork, Modifier.fillMaxSize())
                 NavHost(
                     navController = navController,
                     startDestination = Screen.Home.route,
@@ -390,6 +396,10 @@ fun AudioboxApp(
                     }
                     composable(Screen.Settings.route) {
                         SettingsScreen(
+                            atmospherePreset = atmospherePreset,
+                            onAtmospherePreset = viewModel.preferences::setAtmospherePreset,
+                            blurredArtwork = blurredArtwork,
+                            onBlurredArtwork = viewModel::setBlurredArtwork,
                             audioCacheLimitMb = audioCacheLimit, artworkCacheLimitMb = artworkCacheLimit,
                             chartStorefront = chartStorefront, autoplayRadioEnabled = autoplayRadio,
                             trackMatchToleranceSec = matchTolerance,
@@ -536,6 +546,8 @@ fun AudioboxApp(
         ) {
             NowPlayingScreen(
                 state = uiState,
+                atmospherePreset = atmospherePreset,
+                onAtmospherePreset = viewModel.preferences::setAtmospherePreset,
                 onlineFavorite = uiState.currentSong?.takeIf { it.sourceIdentity == com.audiobox.player.model.SourceIdentity.YOUTUBE_MUSIC }
                     ?.let { song -> onlineFavorites.any { it.stableKey == song.trackIdentity.stableKey } },
                 dynamicColors = dynamicColors,
@@ -567,6 +579,8 @@ fun AudioboxApp(
         // Audio Output Settings Sheet from Home Screen Quick Access
         if (showHomeOutputSheet) {
             AudioOutputSheet(
+                atmospherePreset = atmospherePreset,
+                onAtmospherePreset = viewModel.preferences::setAtmospherePreset,
                 outputState = uiState.audioOutputState,
                 streamInfo = uiState.audioStreamInfo,
                 onToggleBitPerfect = { viewModel.setBitPerfectRequested(it) },

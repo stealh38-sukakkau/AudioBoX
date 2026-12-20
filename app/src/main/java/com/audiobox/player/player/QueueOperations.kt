@@ -31,6 +31,12 @@ internal object QueueOperations {
     fun <T> append(items: List<T>, item: T): Insertion<T> =
         Insertion(items + item, items.size)
 
+    /** Radio additions go at the physical tail, leaving priority entries untouched. */
+    fun <T> appendRadioTail(items: List<T>, additions: List<T>): List<T> = items + additions
+
+    fun remainingRadioCapacity(upcomingRadioCount: Int): Int =
+        (RadioEngine.MAX_QUEUED_AUTOPLAY - upcomingRadioCount.coerceAtLeast(0)).coerceAtLeast(0)
+
     /** Keeps a new priority item after the current item and any priority items already waiting. */
     fun priorityInsertionIndex(currentIndex: Int, priorityIndices: List<Int>): Int {
         val firstUpcomingIndex = (currentIndex + 1).coerceAtLeast(0)

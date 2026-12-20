@@ -38,11 +38,15 @@ import com.audiobox.player.ui.theme.AudioboxAccent
 @Composable
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 fun SettingsScreen(
+    atmospherePreset: com.audiobox.player.data.AtmospherePreset,
+    onAtmospherePreset: (com.audiobox.player.data.AtmospherePreset) -> Unit,
     theme: AppThemeChoice,
     language: AppLanguageChoice,
     minimumSizeMiB: Int,
     onlineLyrics: Boolean,
     dynamicColors: Boolean,
+    blurredArtwork: Boolean,
+    onBlurredArtwork: (Boolean) -> Unit,
     jellyfinEnabled: Boolean,
     jellyfinStatus: String,
     jellyfinError: String?,
@@ -111,6 +115,9 @@ fun SettingsScreen(
 
         item {
             SettingsCard("Playback & Radio") {
+                Text("Simulated Atmosphere", style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold)
+                com.audiobox.player.ui.components.AtmosphereOptions(atmospherePreset, onAtmospherePreset)
                 CompactSwitch("Autoplay Radio", "Add similar tracks after a single song", autoplayRadioEnabled, onAutoplayRadio)
                 SettingActionRow("Match tolerance", "Duration difference allowed when finding audio", "${trackMatchToleranceSec}s ›") { picker = "tolerance" }
                 SettingActionRow("Dynamic Now Playing colors", "Tint the player from album artwork", if (dynamicColors) "On ›" else "Off ›") { onDynamicColors(!dynamicColors) }
@@ -156,6 +163,7 @@ fun SettingsScreen(
                 SettingActionRow("Clear recently played", "Remove listening history", "Clear ›") { cacheAction = "recent" }
                 SettingActionRow("Reset recommendations", "Remove the saved recommendation list", "Reset ›") { cacheAction = "recommendations" }
                 SettingActionRow("Theme", "Choose the app appearance", "${theme.name.lowercase().replaceFirstChar(Char::uppercase)} ›") { picker = "theme" }
+                CompactSwitch("Blurred Artwork", "Turn off for the Adaptive Color background", blurredArtwork, onBlurredArtwork)
                 SettingActionRow("Language", "Choose the app language", when (language) { AppLanguageChoice.SYSTEM -> "System ›"; AppLanguageChoice.INDONESIAN -> "Bahasa Indonesia ›"; AppLanguageChoice.ENGLISH -> "English ›" }) { picker = "language" }
                 SettingActionRow("About AudioBoX", "Version $installedVersion", "Details ›") { showAbout = true }
             }

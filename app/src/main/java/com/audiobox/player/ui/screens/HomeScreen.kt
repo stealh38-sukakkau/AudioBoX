@@ -62,7 +62,6 @@ import com.audiobox.player.model.BitPerfectStatus
 import com.audiobox.player.model.Song
 import com.audiobox.player.ui.theme.AudioboxAccent
 import com.audiobox.player.ui.theme.AudioboxGold
-import com.audiobox.player.ui.theme.DarkBackground
 import com.audiobox.player.ui.theme.DarkCardBorder
 import com.audiobox.player.ui.theme.DarkSurfaceElevated
 import com.audiobox.player.ui.theme.TextMuted
@@ -124,7 +123,6 @@ fun HomeScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
             .statusBarsPadding(),
         contentPadding = PaddingValues(bottom = 120.dp)
     ) {

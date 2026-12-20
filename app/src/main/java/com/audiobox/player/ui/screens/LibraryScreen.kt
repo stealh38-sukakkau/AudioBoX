@@ -189,7 +189,6 @@ fun LibraryScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
             .statusBarsPadding()
     ) {
         // ─── Apple Music Large Title & Actions ──────────────────────────────
@@ -495,7 +494,7 @@ fun LibraryScreen(
 
             ScrollableTabRow(
                 selectedTabIndex = availableTabs.indexOf(currentTab).coerceAtLeast(0),
-                containerColor = DarkBackground,
+                containerColor = Color.Transparent,
                 contentColor = AudioboxAccent,
                 edgePadding = 20.dp,
                 indicator = { tabPositions ->

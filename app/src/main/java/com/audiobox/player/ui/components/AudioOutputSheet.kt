@@ -1,6 +1,8 @@
 package com.audiobox.player.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +61,8 @@ fun AudioOutputSheet(
     outputState: AudioOutputState,
     streamInfo: AudioStreamInfo,
     onToggleBitPerfect: (Boolean) -> Unit,
+    atmospherePreset: com.audiobox.player.data.AtmospherePreset,
+    onAtmospherePreset: (com.audiobox.player.data.AtmospherePreset) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -72,6 +76,7 @@ fun AudioOutputSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp)
         ) {
             // Header
@@ -186,6 +191,18 @@ fun AudioOutputSheet(
                 }
             }
 
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.04f))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                    .padding(14.dp)
+            ) {
+                Text("Simulated Atmosphere", style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold, color = TextPrimary)
+                AtmosphereOptions(atmospherePreset, onAtmospherePreset)
+            }
             Spacer(modifier = Modifier.height(14.dp))
 
             // 2. Kartu Perangkat Output Saat Ini

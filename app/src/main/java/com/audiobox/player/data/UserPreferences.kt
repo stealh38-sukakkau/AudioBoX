@@ -10,6 +10,17 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class AppThemeChoice { SYSTEM, LIGHT, DARK }
 enum class AppLanguageChoice { SYSTEM, INDONESIAN, ENGLISH }
+enum class AtmospherePreset(val label: String, val description: String) {
+    OFF("Off", "Bypass audio effects"),
+    CONCERT_HALL("Concert Hall", "Spacious concert hall ambience"),
+    TUBE_AMP("Tube Amp", "Warm tone with gentle dynamics"),
+    INTIMATE_STUDIO("Intimate Studio", "Subtle small-room ambience");
+
+    companion object {
+        const val PREFERENCE_KEY = "atmosphere_preset"
+        fun fromStored(value: String?): AtmospherePreset = entries.firstOrNull { it.name == value } ?: OFF
+    }
+}
 
 /** Small persistent preference store matching the app's existing SharedPreferences use. */
 class UserPreferences(context: Context) {
@@ -21,7 +32,9 @@ class UserPreferences(context: Context) {
         prefs.getInt("minimum_size_mib", AudioFileSizeFilter.DEFAULT_MINIMUM_MIB).coerceAtLeast(0)
     )
     val onlineLyrics = MutableStateFlow(prefs.getBoolean("online_lyrics", true))
+    val blurredArtwork = MutableStateFlow(prefs.getBoolean("blurred_artwork", true))
     val dynamicColors = MutableStateFlow(prefs.getBoolean("dynamic_colors", true))
+    val atmospherePreset = MutableStateFlow(AtmospherePreset.fromStored(prefs.getString(AtmospherePreset.PREFERENCE_KEY, null)))
     val jellyfinEnabled = MutableStateFlow(prefs.getBoolean("jellyfin_enabled", true))
     val audioCacheLimitMb = MutableStateFlow(prefs.getInt("audio_cache_limit_mb", 512).takeIf { it in AUDIO_CACHE_LIMITS_MB } ?: 512)
     val artworkCacheLimitMb = MutableStateFlow(prefs.getInt("artwork_cache_limit_mb", 200).takeIf { it in ARTWORK_CACHE_LIMITS_MB } ?: 200)
@@ -51,7 +64,12 @@ class UserPreferences(context: Context) {
     fun setLanguage(value: AppLanguageChoice) { language.value = value; prefs.edit().putString("language", value.name).apply() }
     fun setMinimumSizeMiB(value: Int) { minimumSizeMiB.value = value.coerceAtLeast(0); prefs.edit().putInt("minimum_size_mib", minimumSizeMiB.value).apply() }
     fun setOnlineLyrics(value: Boolean) { onlineLyrics.value = value; prefs.edit().putBoolean("online_lyrics", value).apply() }
+    fun setBlurredArtwork(value: Boolean) { blurredArtwork.value = value; prefs.edit().putBoolean("blurred_artwork", value).apply() }
     fun setDynamicColors(value: Boolean) { dynamicColors.value = value; prefs.edit().putBoolean("dynamic_colors", value).apply() }
+    fun setAtmospherePreset(value: AtmospherePreset) {
+        atmospherePreset.value = value
+        prefs.edit().putString(AtmospherePreset.PREFERENCE_KEY, value.name).apply()
+    }
     fun setJellyfinEnabled(value: Boolean) { jellyfinEnabled.value = value; prefs.edit().putBoolean("jellyfin_enabled", value).apply() }
     fun setAudioCacheLimitMb(value: Int) { require(value in AUDIO_CACHE_LIMITS_MB); audioCacheLimitMb.value = value; prefs.edit().putInt("audio_cache_limit_mb", value).apply() }
     fun setArtworkCacheLimitMb(value: Int) { require(value in ARTWORK_CACHE_LIMITS_MB); artworkCacheLimitMb.value = value; prefs.edit().putInt("artwork_cache_limit_mb", value).apply() }

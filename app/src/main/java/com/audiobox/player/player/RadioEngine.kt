@@ -76,5 +76,32 @@ object RadioAutoplayPolicy {
 }
 
 object RadioQueuePolicy {
-    fun append(existing: List<Song>, suggestions: List<Song>): List<Song> = existing + suggestions
+    /** Only returns new tail entries. Recheck against the live queue after the fetch. */
+    fun additions(
+        existing: List<Song>,
+        suggestions: List<Song>,
+        upcomingRadioCount: Int,
+        recentSeeds: List<Song> = emptyList()
+    ): List<Song> {
+        val identities = mutableSetOf<String>()
+        val videos = mutableSetOf<String>()
+        val fingerprints = mutableSetOf<Pair<String, String>>()
+        fun remember(song: Song): Boolean {
+            val identity = song.trackIdentity.stableKey
+            val video = song.youtubeVideoId ?: SourceResolver.directVideoId(song)
+            val fingerprint = TrackMatcher.normalizeTitle(song.title) to TrackMatcher.normalizeArtist(song.artist)
+            val duplicate = identity in identities || (video != null && video in videos) ||
+                (fingerprint.first.isNotBlank() && fingerprint.second.isNotBlank() && fingerprint in fingerprints)
+            identities.add(identity)
+            if (video != null) videos.add(video)
+            if (fingerprint.first.isNotBlank() && fingerprint.second.isNotBlank()) fingerprints.add(fingerprint)
+            return !duplicate
+        }
+        (existing + recentSeeds).forEach { remember(it) }
+        val capacity = QueueOperations.remainingRadioCapacity(upcomingRadioCount)
+        return suggestions.asSequence().filter { remember(it) }.take(capacity).toList()
+    }
+
+    fun isCurrent(requestGeneration: Long, generation: Long, seedKey: String, currentKey: String?): Boolean =
+        requestGeneration == generation && seedKey == currentKey
 }

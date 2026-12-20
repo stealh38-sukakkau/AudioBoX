@@ -74,7 +74,7 @@ class AudioboxPlayerController(
     private var pendingInitialQueue: List<Song>? = null
     private var pendingInitialSongId: String? = null
     private var pendingPlayWhenControllerReady = false
-    private var pendingLibraryQueue: List<Song>? = null
+    private val radioEntryKeys = mutableSetOf<String>()
     private val knownSongs = mutableMapOf<String, Song>()
     private var nextQueueAddOperationId = 0L
     private val pendingQueueAddCounts = mutableMapOf<Long, Int>()
@@ -319,12 +319,7 @@ class AudioboxPlayerController(
                     pendingPlayWhenControllerReady = false
                     pendingPriorityEntryIdsByIndex.clear()
                     if (shouldStartPlayback) controller.play()
-                } else if (QueueOperations.shouldInitializeLibraryQueue(controller.mediaItemCount)) {
-                    pendingLibraryQueue?.takeIf { it.isNotEmpty() }?.let { songs ->
-                        setQueueInternal(controller, songs, songs.first().id)
-                    }
                 }
-                pendingLibraryQueue = null
                 syncUiStateFromPlayer(controller)
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -338,24 +333,6 @@ class AudioboxPlayerController(
         songs.forEach { knownSongs[it.trackIdentity.stableKey] = it }
         mediaController?.let { controller ->
             if (controller.mediaItemCount > 0) syncUiStateFromPlayer(controller)
-        }
-    }
-
-    /** The library may seed playback only when the service-owned player has no queue. */
-    fun initializeQueueIfEmpty(songs: List<Song>, catalog: List<Song> = songs) {
-        updateSongCatalog(catalog)
-        if (songs.isEmpty()) return
-
-        val controller = mediaController
-        if (controller == null) {
-            pendingLibraryQueue = songs
-            return
-        }
-
-        if (QueueOperations.shouldInitializeLibraryQueue(controller.mediaItemCount)) {
-            setQueueInternal(controller, songs, songs.first().id)
-        } else {
-            syncUiStateFromPlayer(controller)
         }
     }
 
@@ -540,6 +517,7 @@ class AudioboxPlayerController(
     }
 
     fun setQueue(songs: List<Song>, initialSongId: String? = null, autoPlay: Boolean = false) {
+        radioEntryKeys.clear()
         if (songs.firstOrNull()?.trackIdentity != _state.value.currentSong?.trackIdentity) finishListening(skipped = true)
         val controller = mediaController
         if (controller == null) {
@@ -790,7 +768,7 @@ class AudioboxPlayerController(
             loadSong(song, autoPlay = true)
             return
         }
-        val queue = if (controller == null) pendingInitialQueue ?: pendingLibraryQueue ?: _state.value.queue else _state.value.queue
+        val queue = if (controller == null) pendingInitialQueue ?: _state.value.queue else _state.value.queue
         val reportedIndex = controller?.currentMediaItemIndex ?: queue.indexOfFirst { it.trackIdentity == current.trackIdentity }
         val insertionIndex = (reportedIndex + 1).coerceAtLeast(0)
         val entryId = UUID.randomUUID().toString()
@@ -927,7 +905,7 @@ class AudioboxPlayerController(
     fun addToQueue(song: Song) {
         val operationId = ++nextQueueAddOperationId
         val controller = mediaController
-        val currentQueue = if (controller == null) pendingInitialQueue ?: pendingLibraryQueue ?: _state.value.queue else _state.value.queue
+        val currentQueue = if (controller == null) pendingInitialQueue ?: _state.value.queue else _state.value.queue
         val currentIndex = controller?.currentMediaItemIndex
             ?: _state.value.currentSong?.let { current -> currentQueue.indexOfFirst { it.trackIdentity == current.trackIdentity } }
             ?: -1
@@ -990,17 +968,15 @@ class AudioboxPlayerController(
     }
 
     /** Appends radio items after the current queue without marking them as priority tracks. */
-    fun appendRadioSuggestions(songs: List<Song>) {
+    fun appendRadioSuggestions(songs: List<Song>, recentSeeds: List<Song> = emptyList()) {
         if (songs.isEmpty()) return
         val controller = mediaController
-        val queue = if (controller == null) pendingInitialQueue ?: pendingLibraryQueue ?: _state.value.queue else _state.value.queue
-        val knownIds = queue.mapNotNull { it.youtubeVideoId ?: com.audiobox.player.data.sources.SourceResolver.directVideoId(it) }.toMutableSet()
-        val additions = songs.filter { song ->
-            val videoId = song.youtubeVideoId ?: com.audiobox.player.data.sources.SourceResolver.directVideoId(song)
-            videoId == null || knownIds.add(videoId)
-        }
+        val queue = if (controller == null) pendingInitialQueue ?: _state.value.queue else _state.value.queue
+        val upcoming = _state.value.basePlaybackQueue.count { it.song.trackIdentity.stableKey in radioEntryKeys }
+        val additions = RadioQueuePolicy.additions(queue, songs, upcoming, recentSeeds)
         if (additions.isEmpty()) return
-        val updatedQueue = RadioQueuePolicy.append(queue, additions)
+        radioEntryKeys.addAll(additions.map { it.trackIdentity.stableKey })
+        val updatedQueue = QueueOperations.appendRadioTail(queue, additions)
         if (controller == null) {
             pendingInitialQueue = updatedQueue
             pendingInitialSongId = _state.value.currentSong?.id ?: pendingInitialSongId

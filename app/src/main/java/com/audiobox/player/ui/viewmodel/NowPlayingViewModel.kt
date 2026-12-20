@@ -140,6 +140,9 @@ class NowPlayingViewModel(
     private val _recommendedForYou = MutableStateFlow(recommendationEngine.cachedRecommendations())
     val recommendedForYou: StateFlow<List<Song>> = _recommendedForYou.asStateFlow()
     private var autoRadioJob: Job? = null
+    private var manualRadioJob: Job? = null
+    private val recentRadioSeeds = ArrayDeque<Song>()
+    private var radioSeedKey: String? = null
     private var autoRadioGeneration = 0L
     private var recommendationJob: Job? = null
 
@@ -249,7 +252,6 @@ class NowPlayingViewModel(
                 localSongCatalog = songs
                 updateCategoriesAndSorted(songs, _selectedSort.value)
                 playerController.updateSongCatalog(songs + jellyfinSongs.value)
-                playerController.initializeQueueIfEmpty(songs, songs + jellyfinSongs.value)
             }
         }
 
@@ -269,6 +271,7 @@ class NowPlayingViewModel(
                 }
                 val song = state.currentSong
                 val trackKey = song?.trackIdentity?.stableKey
+                if (radioSeedKey != null && trackKey != radioSeedKey) cancelAutoRadio()
                 if (song != null && trackKey != lastFetchedTrackKey) {
                     lastFetchedTrackKey = trackKey
                     fetchLyricsForSong(song, forceRefresh = false)
@@ -361,12 +364,8 @@ class NowPlayingViewModel(
         }
         if (song.source == "JELLYFIN") {
             playJellyfinSelection(jellyfinSongs.value, song)
-        } else if (uiState.value.queue.any { it.source != song.source }) {
-            playSourceSelection(sortedSongs.value, song)
         } else {
-            playerController.loadSong(song, autoPlay = true)
-            playerController.setNowPlayingExpanded(true)
-            if (RadioAutoplayPolicy.shouldStartForSingleTrack(singleTrackAction = true, activeQueueSize = uiState.value.queue.size)) startAutoRadio(song)
+            playSourceSelection(sortedSongs.value, song)
         }
     }
 
@@ -498,12 +497,15 @@ class NowPlayingViewModel(
     fun startRadio() {
         val seed = uiState.value.currentSong ?: return
         cancelAutoRadio()
-        youtubeSearchJob?.cancel()
-        val generation = ++youtubeSearchGeneration
+        radioSeedKey = seed.trackIdentity.stableKey
+        val generation = ++autoRadioGeneration
         _onlineSearch.update { it.copy(isFindingAudio = true, errorMessage = null, playbackMessage = null) }
-        youtubeSearchJob = viewModelScope.launch {
+        manualRadioJob = viewModelScope.launch {
             val result = radioEngine.suggestions(seed, uiState.value.queue, _recentlyPlayed.value)
-            if (generation != youtubeSearchGeneration) return@launch
+            if (!com.audiobox.player.player.RadioQueuePolicy.isCurrent(
+                    generation, autoRadioGeneration, seed.trackIdentity.stableKey,
+                    uiState.value.currentSong?.trackIdentity?.stableKey
+                )) return@launch
             val suggestions = result.getOrNull().orEmpty()
             if (suggestions.isEmpty()) {
                 _onlineSearch.update {
@@ -511,7 +513,7 @@ class NowPlayingViewModel(
                 }
                 return@launch
             }
-            playerController.appendRadioSuggestions(suggestions)
+            appendRadioForSeed(seed, suggestions)
             _onlineSearch.update {
                 it.copy(isFindingAudio = false, playbackMessage = "Radio added ${suggestions.size} tracks to your queue.")
             }
@@ -521,19 +523,33 @@ class NowPlayingViewModel(
     private fun startAutoRadio(seed: Song) {
         cancelAutoRadio()
         if (!preferences.autoplayRadioEnabled.value) return
+        radioSeedKey = seed.trackIdentity.stableKey
         val generation = ++autoRadioGeneration
         autoRadioJob = viewModelScope.launch {
             val initialKey = seed.trackIdentity.stableKey
             val recentSnapshot = _recentlyPlayed.value
             val result = radioEngine.suggestions(seed, uiState.value.queue, recentSnapshot)
-            if (generation != autoRadioGeneration || uiState.value.currentSong?.trackIdentity?.stableKey != initialKey) return@launch
-            result.getOrNull()?.let(playerController::appendRadioSuggestions)
+            if (!com.audiobox.player.player.RadioQueuePolicy.isCurrent(
+                    generation, autoRadioGeneration, initialKey, uiState.value.currentSong?.trackIdentity?.stableKey
+                )) return@launch
+            result.getOrNull()?.let { appendRadioForSeed(seed, it) }
         }
+    }
+
+    private fun appendRadioForSeed(seed: Song, songs: List<Song>) {
+        playerController.appendRadioSuggestions(songs, recentRadioSeeds.toList())
+        recentRadioSeeds.removeAll { it.trackIdentity == seed.trackIdentity }
+        recentRadioSeeds.addLast(seed)
+        while (recentRadioSeeds.size > 15) recentRadioSeeds.removeFirst()
     }
 
     private fun cancelAutoRadio() {
         autoRadioJob?.cancel()
         autoRadioJob = null
+        if (manualRadioJob != null) _onlineSearch.update { it.copy(isFindingAudio = false) }
+        manualRadioJob?.cancel()
+        manualRadioJob = null
+        radioSeedKey = null
         autoRadioGeneration++
     }
 
@@ -632,6 +648,7 @@ class NowPlayingViewModel(
         preferences.setOnlineLyrics(enabled)
         if (!enabled) uiState.value.currentSong?.let { fetchLyricsForSong(it, forceRefresh = false) }
     }
+    fun setBlurredArtwork(enabled: Boolean) = preferences.setBlurredArtwork(enabled)
     fun setDynamicColors(enabled: Boolean) = preferences.setDynamicColors(enabled)
     fun setJellyfinEnabled(enabled: Boolean) = preferences.setJellyfinEnabled(enabled)
     fun createPlaylist(name: String, songId: String? = null) = preferences.createPlaylist(name, songId)

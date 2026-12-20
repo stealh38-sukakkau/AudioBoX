@@ -90,6 +90,7 @@ import com.audiobox.player.model.NowPlayingUiState
 import com.audiobox.player.model.Song
 import com.audiobox.player.model.QueueDisplayItem
 import com.audiobox.player.ui.components.AudioOutputSheet
+import com.audiobox.player.data.AtmospherePreset
 import com.audiobox.player.ui.components.LyricsView
 import com.audiobox.player.ui.components.QueueSheet
 import com.audiobox.player.ui.components.SongProgressBar
@@ -104,6 +105,8 @@ fun NowPlayingScreen(
     state: NowPlayingUiState,
     onlineFavorite: Boolean? = null,
     dynamicColors: Boolean = true,
+    atmospherePreset: AtmospherePreset = AtmospherePreset.OFF,
+    onAtmospherePreset: (AtmospherePreset) -> Unit = {},
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -490,6 +493,8 @@ fun NowPlayingScreen(
 
         if (showOutputSheet) {
             AudioOutputSheet(
+                atmospherePreset = atmospherePreset,
+                onAtmospherePreset = onAtmospherePreset,
                 outputState = state.audioOutputState,
                 streamInfo = state.audioStreamInfo,
                 onToggleBitPerfect = onToggleBitPerfect,
