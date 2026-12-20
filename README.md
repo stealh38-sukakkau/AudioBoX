@@ -4,7 +4,7 @@
 
 AudioBoX is an open-source Android music player focused on a clean, modern listening experience inspired by Apple Music—supporting online discovery, YouTube Music playback, local files, and Jellyfin servers.
 
-> **Current version:** v2.0.0  
+> **Current version:** v2.1.0  
 > **Requires:** Android 8.0+ (`minSdk 26`)  
 > **License:** GNU GPL-3.0
 
